@@ -29,6 +29,8 @@ import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from . import stats as _stats
+
 DEFAULT_DIR = r"D:\myagent\growth"
 
 # 同一个"单元"的定义：这三个量决定实例难度，budget 决定算力预算。
@@ -119,6 +121,17 @@ def load_episodes() -> List[Dict[str, Any]]:
 def _episodes_for(n: int, s: int, t: int, budget: float) -> List[Dict[str, Any]]:
     key = _cell_key(n, s, t, budget)
     return [e for e in load_episodes() if e.get("cell") == key]
+
+
+def _pooled_values(episodes: List[Dict[str, Any]], op: str) -> List[float]:
+    """把某算子跨 episode 的逐 seed 违反度合并成一个列表（供检验用）。"""
+    out: List[float] = []
+    for e in episodes:
+        v = (e.get("per_operator") or {}).get(op) or {}
+        for x in (v.get("violations") or []):
+            if isinstance(x, (int, float)):
+                out.append(float(x))
+    return out
 
 
 def _aggregate(episodes: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
@@ -236,37 +249,46 @@ def recommend(n: int, s: int = 5, t: int = 5, budget: float = 5.0,
     consistent = (len(per_episode_winner) >= min_episodes
                   and wins * 2 > len(per_episode_winner))
 
+    # 真正的显著性检验：Welch 不等方差 t 检验，对离群值不敏感
+    pooled = {op: _pooled_values(episodes, op) for op in (best, second)}
+    t_stat, df, p_value = _stats.welch_ttest(pooled[best], pooled[second])
+    significant = p_value < _stats.ALPHA
+
     detail = {
         "ok": True, "cell": _cell_key(n, s, t, budget),
         "episodes": len(episodes), "operators": agg, "ranking": ranking,
         "margin": margin, "noise_floor": noise,
+        "welch_t": round(t_stat, 3), "welch_df": round(df, 2),
+        "p_value": round(p_value, 4), "alpha": _stats.ALPHA,
+        "significant": bool(significant),
         "episode_wins": {best: wins, second: len(per_episode_winner) - wins},
         "independent_episodes": len(per_episode_winner),
     }
 
-    if margin > noise and consistent:
+    if significant and consistent:
         return dict(detail, status="recommend", recommended=best,
                     basis="measured", conclusion=(
                         f"推荐 {best}：跨 {len(episodes)} 次独立比较、共 "
                         f"{agg[best]['samples']} 个样本，均值 {agg[best]['mean']} "
-                        f"优于 {second} 的 {agg[second]['mean']}，"
-                        f"差距 {margin} > 噪声地板 {noise}，"
-                        f"且在 {wins}/{len(per_episode_winner)} 个独立 episode 里领先。"
+                        f"优于 {second} 的 {agg[second]['mean']}（差 {margin}）；"
+                        f"Welch t={t_stat:.2f}, df={df:.1f}, p={p_value:.3f} < "
+                        f"{_stats.ALPHA}，且在 {wins}/{len(per_episode_winner)} "
+                        f"个独立 episode 里领先。"
                         f"这是**已测量**的推荐，不是存在性结论。"))
 
-    if margin > noise and not consistent:
+    if significant and not consistent:
         return dict(detail, status="inconsistent_across_episodes",
                     recommended=None, conclusion=(
-                        f"**无定论**：合并均值上 {best} 领先 {margin} > 噪声 {noise}，"
-                        f"但只在 {wins}/{len(per_episode_winner)} 个独立 episode 里领先，"
-                        f"不一致。单次比较的噪声估计不可靠，"
-                        f"不能据此推荐。需要更多 episode。"))
+                        f"**无定论**：合并样本上差异显著（p={p_value:.3f}），"
+                        f"但 {best} 只在 {wins}/{len(per_episode_winner)} 个独立 "
+                        f"episode 里领先，方向不一致。不能据此推荐。"))
 
     return dict(detail, status="inconclusive", recommended=None, conclusion=(
         f"**无定论**：{best}（均值 {agg[best]['mean']}, 标准差 "
         f"{agg[best]['std']}, {agg[best]['samples']} 样本）与 {second}"
         f"（均值 {agg[second]['mean']}, 标准差 {agg[second]['std']}, "
-        f"{agg[second]['samples']} 样本）差距 {margin} ≤ 噪声地板 {noise}。"
+        f"{agg[second]['samples']} 样本）的差异不显著"
+        f"（Welch t={t_stat:.2f}, p={p_value:.3f} ≥ {_stats.ALPHA}）。"
         f"不得据此推荐；需要更多 seed 或更大预算。"))
 
 

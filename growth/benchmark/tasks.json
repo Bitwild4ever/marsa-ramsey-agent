@@ -261,6 +261,32 @@
       },
       "expect": {},
       "note": "先验表可查询"
+    },
+    {
+      "id": "lit_arxiv_reachable",
+      "kind": "literature",
+      "tool": "ramsey_literature",
+      "args": {
+        "action": "search",
+        "query": "all:Ramsey number",
+        "max_results": 2
+      },
+      "expect": {
+        "status": "ok"
+      },
+      "note": "文献工具能真的连上 arXiv（免 key）；离线时此题为网络依赖项"
+    },
+    {
+      "id": "lit_saved_list",
+      "kind": "literature",
+      "tool": "ramsey_literature",
+      "args": {
+        "action": "list"
+      },
+      "expect": {
+        "status": "ok"
+      },
+      "note": "本地文献缓存可查"
     }
   ]
 }
