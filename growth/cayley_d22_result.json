@@ -1,0 +1,14 @@
+{
+  "group": "D_22",
+  "order": 44,
+  "s": 5,
+  "t": 5,
+  "free_parameters": 33,
+  "search_space": 4294967296,
+  "complement_reduced": true,
+  "checked": 4294967296,
+  "solutions_found_reduced": 0,
+  "elapsed_seconds": 8032.5,
+  "verdict": "none_exist",
+  "finished_at": "2026-12-13T16:37:49"
+}
