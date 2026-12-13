@@ -367,22 +367,25 @@
     循环图族在 $n\in\{30\text{--}38,40,41\}$ 上有解 & 已证明（全空间枚举） \\
     循环图族存在性非单调（$n=33$ 有解，$34,35$ 无解） & 已证明 \\
     $R(4,6)$ 循环族在 $n=36\text{--}41$ 全无解 & 已证明（子族排除） \\
-    \textbf{44/45 阶非循环阿贝尔族各仅 1 个} & 已证明 \\
+    \textbf{43 阶全部顶点传递图已排除} & 已证明（素数阶 $\Rightarrow$ 循环） \\
+    \textbf{45 阶不存在可行的 Cayley 图} & 已证明（全部群枚举） \\
+    \textbf{44 阶 4 群中 3 群已判定无解} & 已证明（含非阿贝尔 $Z_{11}\rtimes Z_4$） \\
     \bottomrule
   \end{tabular}
   \end{center}
 
-  \vspace{0.6em}
-  \begin{block}{智能体在运行中给出的群结构收窄}
-    \footnotesize
-    因 $Z_{44}$ 同构于 $Z_{11}\times Z_4$、$Z_{45}$ 同构于 $Z_9\times Z_5$，二者均为循环群，
-    而循环族已被排除，故：
+  \vspace{0.4em}
+  \begin{block}{由文献确定的搜索空间边界}
+    \scriptsize
     \begin{itemize}
-      \item $n=44$：待枚举的非循环阿贝尔族仅 $Z_{11}\times Z_2\times Z_2$，
-        空间 $2^{23}=8{,}388{,}608$；
-      \item $n=45$：仅 $Z_5\times Z_3\times Z_3$，空间 $2^{22}=4{,}194{,}304$。
+      \item \textbf{43 阶是素数}，素数阶顶点传递图必为循环图（Sabidussi），
+        故循环族的否定结论已覆盖 43 阶\textbf{全部}顶点传递图；
+      \item \textbf{Paley 方向为空}：$43\equiv 3\pmod 4$，而 Paley 要求
+        $q\equiv 1\pmod 4$；素数阶 Paley 图本身即循环图；
+      \item \textbf{45 阶全部群皆阿贝尔}（Sylow 计数强制正规），
+        即 $Z_{45}$ 与 $Z_5\times Z_3\times Z_3$，均已枚举，解数均为 0；
+      \item \textbf{44 阶共 4 群}，其中 3 群已判定无解，余 $D_{22}$ 运行中。
     \end{itemize}
-    \textbf{待枚举范围由 4 个族缩减为 2 个。}该结论已独立复算确认。
   \end{block}
 
   \vspace{0.2em}

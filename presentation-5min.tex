@@ -184,20 +184,23 @@
 \begin{frame}{领域产出与当前边界}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.50\textwidth}
-      \begin{block}{判定性结论（全空间枚举）}
+      \begin{block}{顶点传递图的完整边界}
         \scriptsize
         \begin{itemize}
-          \item 循环图族在 $n\in\{39,42,43,44,45,46\}$ 上\textbf{无解}，
-                在 $n\in\{30\text{--}38,40,41\}$ 上\textbf{有解}。
+          \item 循环图族在 $n\in\{39,42,43,44,45,46\}$ 上\textbf{无解}；
+                在 $n\in\{30\text{--}38,40,41\}$ 上有解。
           \item $R(4,6)$ 循环族在 $n=36\text{--}41$ 上\textbf{全无解}。
-          \item 44/45 阶非循环阿贝尔族\textbf{各仅 1 个}。
+          \item \textbf{43 阶是素数}，故其顶点传递图必为循环图
+                —— 43 阶\textbf{全部}顶点传递图已被排除。
+          \item \textbf{45 阶全部群已枚举完毕}
+                （$Z_{45}$、$Z_5\times Z_3\times Z_3$，均无解）
+                —— 45 阶不存在可行的 Cayley 图。
+          \item 44 阶共 4 个群，\textbf{3 个已判定无解}
+                （含非阿贝尔的 $Z_{11}\rtimes Z_4$），
+                余 $D_{22}$ 运行中。
         \end{itemize}
         \vspace{0.2em}
-        以上均为\textbf{已证明}结论。
-        \vspace{0.3em}
-
-        末条由智能体在运行中给出：因 $Z_{44}$ 与 $Z_{45}$ 均为循环群且已被排除，
-        待枚举族由 4 个缩减为 \key{2 个}。已独立复算确认。
+        以上均为\textbf{已证明}结论（全空间枚举，非启发式搜索）。
       \end{block}
     \end{column}
 
@@ -218,7 +221,7 @@
 
       \begin{block}{后续工作}
         \scriptsize
-        S4 技能自蒸馏；Tier 2 基准；完成两个待枚举族。
+        完成 $D_{22}$ 判定；S4 技能自蒸馏；Tier 2 基准。
       \end{block}
     \end{column}
   \end{columns}
