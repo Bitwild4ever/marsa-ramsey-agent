@@ -1,0 +1,355 @@
+%% =====================================================================
+%%  第二次汇报 —— 相对上次节点的增量
+%%  编译方式：Overleaf 中请将 Compiler 设为 XeLaTeX
+%%  说明：本稿独立于 presentation.tex（首次汇报版），不覆盖历史材料。
+%% =====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[UTF8]{ctex}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{xcolor}
+
+\usetheme{Boadilla}
+\usecolortheme{seahorse}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+
+\definecolor{accent}{RGB}{20,90,160}
+\definecolor{soft}{RGB}{240,244,249}
+\definecolor{newc}{RGB}{30,130,90}
+\setbeamercolor{structure}{fg=accent}
+\setbeamercolor{block title}{bg=accent!12,fg=accent}
+\setbeamercolor{block body}{bg=soft}
+
+\setbeamertemplate{itemize items}[circle]
+\setlength{\parskip}{2pt}
+
+\renewcommand{\emph}[1]{\textbf{#1}}
+\newcommand{\code}[1]{\texttt{\small #1}}
+\newcommand{\key}[1]{\textbf{\color{accent}#1}}
+\newcommand{\gain}[1]{\textbf{\color{newc}#1}}
+
+\title[第二次汇报]{自生长研究智能体}
+\subtitle{第二次汇报：相对上次节点的增量与新增能力}
+\author[曹成博]{曹成博 \quad 学号 2452035}
+\institute{人工智能选修课}
+\date{\today}
+
+\begin{document}
+
+%% ================================================================ 1 封面
+\begin{frame}
+  \titlepage
+\end{frame}
+
+%% ================================================================ 2 基线
+\begin{frame}{上次汇报的节点}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.30\textwidth}
+      \begin{block}{7}
+        \centering 确定性工具数
+      \end{block}
+    \end{column}
+    \begin{column}{0.30\textwidth}
+      \begin{block}{46}
+        \centering 自动化测试用例
+      \end{block}
+    \end{column}
+    \begin{column}{0.30\textwidth}
+      \begin{block}{76.9\%\,$\rightarrow$\,100\%}
+        \centering 能力曲线（自建工具前后）
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.5em}
+  \begin{block}{当时已具备的能力}
+    \footnotesize
+    \begin{itemize}
+      \item \textbf{工具自扩展}：写工具 $\rightarrow$ 写测试 $\rightarrow$ 注册 $\rightarrow$
+            下次运行原生可用（无测试则拒绝注册）；
+      \item \textbf{能力测量}：留出基准 + 能力曲线；
+      \item \textbf{策略先验}：算子比较结果自动入库，跨运行复用。
+    \end{itemize}
+  \end{block}
+
+  \vspace{0.2em}
+  \begin{alertblock}{当时尚未解决的问题}
+    \footnotesize
+    \begin{itemize}
+      \item 智能体\textbf{没有任何联网检索工具}，读文献只能依赖模型记忆；
+      \item 族枚举仅覆盖\textbf{循环群}，无法处理非阿贝尔群；
+      \item 先验的判定规则是\textbf{经验阈值}，不是统计检验；
+      \item 44/45 阶的非循环族只被\textbf{识别出来}，尚未枚举。
+    \end{itemize}
+  \end{alertblock}
+\end{frame}
+
+%% ================================================================ 3 增量总览
+\begin{frame}{本次增量总览}
+  \begin{center}
+  \small
+  \begin{tabular}{@{}p{0.24\textwidth}p{0.28\textwidth}p{0.34\textwidth}@{}}
+    \toprule
+    \textbf{维度} & \textbf{上次节点} & \textbf{本次} \\
+    \midrule
+    确定性工具 & 7 个 & \gain{8 个}（新增文献检索） \\
+    自动化测试 & 46 项 & \gain{66 项} \\
+    可判定的群 & 仅循环群 $Z_n$ & \gain{任意有限群}（含非阿贝尔） \\
+    统计判定 & 经验阈值 & \gain{Welch $t$ 检验}（$p$ 值） \\
+    数学结论 & 识别待枚举族 & \gain{43/44/45 阶 Cayley 图全部排除} \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+
+  \vspace{0.9em}
+  \begin{block}{三句话概括本次工作}
+    \small
+    \begin{enumerate}
+      \item 让智能体\textbf{能读到真实文献}，而不是回忆「我记得有篇论文」；
+      \item 让族枚举\textbf{从循环群推广到任意群}，从而能处理非阿贝尔群；
+      \item 让先验判定\textbf{从经验规则换成显著性检验}，使「推荐」有统计依据。
+    \end{enumerate}
+  \end{block}
+\end{frame}
+
+%% ================================================================ 4 文献检索
+\begin{frame}{新增能力一：真实文献检索}
+  \begin{block}{问题}
+    \small
+    此前智能体\textbf{没有联网检索工具}（Tavily key 未设置），
+    所谓「读文献」实质是模型凭参数化记忆列举方法。
+    而本项目实测的六处错误中，\textbf{五处出在间接推理}
+    （公式记忆、必要条件误用、计数转述）。
+  \end{block}
+
+  \begin{block}{方案：\code{ramsey\_literature}}
+    \small
+    接入 \textbf{arXiv 开放 API}，\gain{无需任何 API key、零额外开销}。
+    支持 \code{search} / \code{read} / \code{list} 三个动作，结果落盘可复核。
+  \end{block}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{关键设计}
+        \footnotesize
+        \begin{itemize}
+          \item 摘要\textbf{原文照录，不转述}——转述即参数化记忆的入口；
+          \item 每条带 arXiv id 与原文链接，\textbf{可溯源}；
+          \item 网络不可达时明确返回错误，并声明\emph{不得改用记忆代替}。
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{实测}
+        \footnotesize
+        检索「Ramsey 下界构造」取回 4 篇真实文献，含
+        \code{2409.15709}（Angeltveit--McKay, $R(5,5)\le 46$）与
+        \code{2212.12630}（Exoo 下界的复现研究）。
+
+        \vspace{0.3em}
+        由此确认：\textbf{43 阶是素数}、\textbf{Paley 在 43 不可用}。
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% ================================================================ 5 通用 Cayley
+\begin{frame}{新增能力二：任意群的 Cayley 图穷举}
+  \begin{block}{问题}
+    \small
+    原实现只覆盖\textbf{循环群} $Z_n$（即循环图）。但循环图只是 Cayley 图的特例，
+    而 43/44/45 阶的顶点传递图远不止循环图：44 阶有 4 个群，其中两个非阿贝尔。
+  \end{block}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.50\textwidth}
+      \begin{block}{方法：把掩码技巧推广到任意群}
+        \footnotesize
+        \begin{itemize}
+          \item $k$-子集 $T$ 是红团 $\iff$
+                $M_T=\{u^{-1}v : u\neq v\in T\}\subseteq S$；
+                是蓝团 $\iff$ $S\cap M_T=\varnothing$；
+          \item 平移不改变 $M_T$，故只需枚举含单位元的代表元；
+          \item 连接集须逆封闭且不含单位元
+                $\Rightarrow$ 自由度 = 逆封闭「原子」数；
+          \item \textbf{取补约简}：$s=t$ 时 $S$ 与 $S^{c}$ 互补，空间减半。
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{block}{性能与验证}
+        \footnotesize
+        \begin{itemize}
+          \item 速度 \gain{约 190 万候选/秒}，与循环图同量级；
+          \item \gain{8 个锚点}与循环图引擎\textbf{完全一致}
+                （含解数 200、18 与全部零）；
+          \item 半直积机器在平凡作用下复现 $Z_{44}$，
+                非平凡作用与 $Z_{44}$ 不同构；
+          \item 枚举出的解\textbf{通过独立验证器}。
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.3em}
+  \footnotesize\color{black!65}
+  内置群构造：循环群、阿贝尔直积、二面体 $D_m$、半直积 $Z_{11}\rtimes Z_4$。
+\end{frame}
+
+%% ================================================================ 6 统计判定
+\begin{frame}{新增能力三：统计判定从经验阈值到显著性检验}
+  \begin{block}{问题：旧规则完全无视样本量}
+    \small
+    旧判定为「均值差 $>$ 两个标准差的较大者」。它不是任何标准统计量，
+    阈值没有可解释的显著性水平，且\textbf{一个离群值就能压掉真信号}。
+  \end{block}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{实测反例（$n=44$，各 12 个样本）}
+        \footnotesize
+        \begin{tabular}{@{}lc@{}}
+          \toprule
+          量 & 值 \\
+          \midrule
+          均值差 margin & 9.25 \\
+          噪声地板 noise & 9.47 \\
+          独立 episode 胜出 & \textbf{4 / 4} \\
+          旧规则判定 & 无定论 \\
+          \bottomrule
+        \end{tabular}
+
+        \vspace{0.3em}
+        强信号（4/4 全胜）被一个离群值压掉。
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{修正：Welch 不等方差 $t$ 检验}
+        \footnotesize
+        新增 \code{marsa/stats.py}，仅用标准库实现；
+        $t$ 分布经正则化不完全 Beta 函数的连分式展开计算。
+
+        \vspace{0.3em}
+        \begin{tabular}{@{}lc@{}}
+          \toprule
+          量 & 值 \\
+          \midrule
+          Welch $t$ & $-2.65$ \\
+          自由度 df & $20.9$ \\
+          \gain{$p$ 值} & \gain{$0.015$} \\
+          新判定 & \gain{推荐 tabu\_focus} \\
+          \bottomrule
+        \end{tabular}
+
+        \vspace{0.3em}
+        对照教科书临界值：df$=20$、$t=2.086$ $\Rightarrow$ $p=0.0500$，精确吻合。
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% ================================================================ 7 完整结论
+\begin{frame}{由此得到的完整结论}
+  \begin{block}{}
+    \centering
+    \normalsize
+    在 $n=43,44,45$ 上，\key{不存在任何给出合法 $(5,5)$-染色的 Cayley 图}。
+  \end{block}
+
+  \begin{center}
+  \small
+  \begin{tabular}{@{}clp{0.30\textwidth}@{}}
+    \toprule
+    \textbf{阶} & \textbf{群} & \textbf{状态} \\
+    \midrule
+    43 & $Z_{43}$（素数阶，唯一群） & 已排除（$2^{21}$） \\
+    44 & $Z_{44}$、$Z_{11}\times Z_2\times Z_2$、
+         $Z_{11}\rtimes Z_4$、$D_{22}$ & 已排除（$D_{22}$ 为 $2^{32}$） \\
+    45 & $Z_{45}$、$Z_5\times Z_3\times Z_3$ & 已排除（$2^{22}$ 各） \\
+    \bottomrule
+  \end{tabular}
+  \end{center}
+
+  \vspace{0.5em}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{工作量}
+        \footnotesize
+        $D_{22}$ 的全空间扫描：$2^{32}=4{,}294{,}967{,}296$ 个候选，
+        耗时 \textbf{2.23 小时}，零解。
+        全部族的合计检查量约 $1.1\times 10^{10}$ 个连接集。
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{alertblock}{作用域（必须限定）}
+        \footnotesize
+        \begin{itemize}
+          \item $n=43$：素数阶顶点传递图必为循环图（Sabidussi）
+                $\Rightarrow$ 覆盖\textbf{全部}顶点传递图；
+          \item $n=44,45$：仅覆盖 \textbf{Cayley 图}；
+                顶点传递但非 Cayley 者\textbf{未覆盖}。
+        \end{itemize}
+      \end{alertblock}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.2em}
+  \scriptsize\color{black!65}
+  正向对照：同一判定器在 $Z_{30}$ 上给出 200 个解、$Z_{38}$ 上 18 个解，
+  证明其并非恒假。
+\end{frame}
+
+%% ================================================================ 8 边界
+\begin{frame}{边界与下一步}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{当前边界}
+        \footnotesize
+        \begin{tabular}{@{}p{0.34\linewidth}p{0.52\linewidth}@{}}
+          \toprule
+          项 & 状态 \\
+          \midrule
+          $R(5,5)$ 的界 & \textbf{未改进}（仍为 43--46） \\
+          非 Cayley 类 & 未覆盖 \\
+          非顶点传递构造 & 空间 $2^{946}$，只能启发式 \\
+          上界（证明型） & 不支持，仅有构造工具 \\
+          长时程无人值守 & 已验证 15 轮 \\
+          \bottomrule
+        \end{tabular}
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{下一步（假期）}
+        \footnotesize
+        \begin{enumerate}
+          \item \textbf{S4 技能自蒸馏}：由失败路径提炼规则并改写自身技能，
+                须配置回归门禁（该层风险最高）；
+          \item \textbf{Tier 2 基准}：以完整自主运行度量决策能力
+                （现有基准仅覆盖工具层）；
+          \item 顶点传递非 Cayley 图的枚举路径调研。
+        \end{enumerate}
+      \end{block}
+
+      \begin{block}{本次工作的方法论价值}
+        \footnotesize
+        三次能力扩展（文献、群论、统计）都不是靠改提示词，
+        而是靠\textbf{补确定性工具}与\textbf{换掉不可靠的判定规则}。
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.4em}
+  \begin{block}{}
+    \centering
+    \small
+    \key{验证器是唯一仲裁者}：凡是计算性断言，一律交给独立实现判定；
+    凡是比较性断言，一律交给统计检验判定。
+  \end{block}
+\end{frame}
+
+\end{document}
