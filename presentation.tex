@@ -1,7 +1,6 @@
 %% =====================================================================
-%%  自生长研究智能体 —— 课堂演示
+%%  自生长研究智能体 —— 期末汇报（相对上次 presentation-5min 的改进）
 %%  编译方式：Overleaf 中请将 Compiler 设为 XeLaTeX
-%%  （ctex 宏包在 XeLaTeX 下对中文支持最完整）
 %% =====================================================================
 \documentclass[aspectratio=169,11pt]{beamer}
 
@@ -10,7 +9,7 @@
 \usepackage{booktabs}
 \usepackage{array}
 \usepackage{tikz}
-\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+\usetikzlibrary{arrows.meta,positioning}
 \usepackage{xcolor}
 
 \usetheme{Boadilla}
@@ -18,493 +17,365 @@
 \setbeamertemplate{navigation symbols}{}
 \setbeamertemplate{blocks}[rounded][shadow=false]
 
-%% 自定义强调色
 \definecolor{accent}{RGB}{20,90,160}
 \definecolor{soft}{RGB}{240,244,249}
+\definecolor{newc}{RGB}{30,130,90}
 \definecolor{warn}{RGB}{170,60,40}
 \setbeamercolor{structure}{fg=accent}
 \setbeamercolor{block title}{bg=accent!12,fg=accent}
 \setbeamercolor{block body}{bg=soft}
 
-%% 紧凑列表
 \setbeamertemplate{itemize items}[circle]
 \setbeamertemplate{enumerate items}[default]
 \setlength{\parskip}{2pt}
 
-\renewcommand{\emph}[1]{\textbf{#1}}   % 中文字型无斜体，按排印惯例改着重
+\renewcommand{\emph}[1]{\textbf{#1}}
 \newcommand{\code}[1]{\texttt{\small #1}}
 \newcommand{\key}[1]{\textbf{\color{accent}#1}}
+\newcommand{\gain}[1]{\textbf{\color{newc}#1}}
 
-\title[自生长研究智能体]{面向构造性组合下界的自生长研究智能体}
-\subtitle{以 Ramsey 数 $R(5,5)$ 为检验场景}
+\title[自生长研究智能体]{自生长研究智能体}
+\subtitle{期末汇报：相比上次汇报（\code{presentation-5min}）的改进}
 \author[曹成博]{曹成博 \quad 学号 2452035}
-\institute{人工智能选修课\\课程项目报告}
+\institute{人工智能选修课}
 \date{\today}
 
 \begin{document}
 
-%% ---------------------------------------------------------------- 封面
+%% ================================================================ 1 封面
 \begin{frame}
   \titlepage
 \end{frame}
 
-%% ---------------------------------------------------------------- 核心指标
-\begin{frame}{核心指标}
+%% ================================================================ 2 上次节点
+\begin{frame}{上次汇报的节点（\code{presentation-5min}）}
   \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.32\textwidth}
-      \begin{block}{86}
-        \centering
-        单次自主研究运行中的\\工具调用次数
+    \begin{column}{0.30\textwidth}
+      \begin{block}{7}
+        \centering 确定性工具数
       \end{block}
     \end{column}
-    \begin{column}{0.32\textwidth}
-      \begin{block}{76.9\%\,$\rightarrow$\,100\%}
-        \centering
-        留出基准通过率\\（自建工具引入前后）
-      \end{block}
-    \end{column}
-    \begin{column}{0.32\textwidth}
+    \begin{column}{0.30\textwidth}
       \begin{block}{46}
-        \centering
-        覆盖全部模块的\\自动化测试用例数
+        \centering 自动化测试用例
+      \end{block}
+    \end{column}
+    \begin{column}{0.30\textwidth}
+      \begin{block}{76.9\%\,$\rightarrow$\,100\%}
+        \centering 能力曲线（自建工具前后）
       \end{block}
     \end{column}
   \end{columns}
-
-  \vspace{0.6em}
-  \begin{block}{本报告的主结论}
-    所构建的智能体具备\textbf{能力自扩展}机制：其在运行中产生的代码经验，
-    经独立校验后可固化为后续运行可直接调用的原生工具；
-    该能力增长以留出基准上的通过率曲线度量，而非以单一最优值表征。
-
-    \vspace{0.3em}
-    \small\color{black!65}
-    数学问题在本项目中承担检验场景的角色，其本身不是研究目的。
-  \end{block}
-\end{frame}
-
-%% ---------------------------------------------------------------- 问题定位
-\begin{frame}{问题定位：智能体与求解器的区别}
-  \begin{center}
-  \small
-  \begin{tabular}{@{}p{0.24\textwidth}p{0.30\textwidth}p{0.32\textwidth}@{}}
-    \toprule
-    \textbf{维度} & \textbf{一次性求解器} & \textbf{本项目的智能体} \\
-    \midrule
-    优化对象 & 解空间中的点 & 智能体自身的能力集 \\
-    运行间状态 & 每次从零开始 & 继承既有工具与测量经验 \\
-    能力表征 & 单一最优目标值 & 随运行次数变化的曲线 \\
-    失败处理 & 丢弃本次结果 & 以类型化记录留存，避免重复 \\
-    \bottomrule
-  \end{tabular}
-  \end{center}
-
-  \vspace{0.8em}
-  \begin{alertblock}{判据}
-    若智能体在运行结束后无法保留新增能力，则其行为等价于一次性求解器。
-    \textbf{能力能否跨运行累积，是区分二者的可操作判据。}
-  \end{alertblock}
-\end{frame}
-
-%% ---------------------------------------------------------------- 为何选 Ramsey
-\begin{frame}{检验场景的选择依据}
-  \textbf{选择标准}：该领域须提供\textbf{可自动判定的真值}，
-  否则无法区分“结果正确”与“智能体认为结果正确”。
-
-  \vspace{0.5em}
-  \begin{center}
-  \small
-  \begin{tabular}{@{}ll@{}}
-    \toprule
-    任务类型 & 正确性可否自动判定 \\
-    \midrule
-    文本生成 & 否 \\
-    程序合成 & 是（单元测试） \\
-    \textbf{给定图的单色团检测} & \textbf{是（有限检查）} \\
-    \bottomrule
-  \end{tabular}
-  \end{center}
-
-  \vspace{0.6em}
-  \begin{block}{形式化}
-    给定 $n$ 顶点完全图的红蓝二染色，判定其是否含红色 $K_s$ 或蓝色 $K_t$，
-    是 $O(n^{s}+n^{t})$ 的有限检查。因此可以为该任务构造
-    \textbf{不可争辩的裁决者}，使“正确性”不依赖语言模型的判断。
-  \end{block}
-
-  \vspace{0.4em}
-  \footnotesize\color{black!70}
-  已知界：$43 \le R(5,5) \le 46$。$R(5,5) \ge 43$ 等价于存在 $42$ 顶点合法染色，
-  删点保持合法性，故 $n \le 42$ 全部存在；\textbf{开放靶子为 $n=43,44,45$（$n=43$ 最优先）}。
-\end{frame}
-
-%% ---------------------------------------------------------------- 架构
-\begin{frame}{系统架构}
-  \begin{center}
-  \begin{tikzpicture}[
-      box/.style={draw=accent!60,fill=soft,rounded corners=3pt,
-                  minimum width=9.6cm,minimum height=0.92cm,
-                  align=center,font=\small},
-      lbl/.style={font=\scriptsize\color{black!60},align=left},
-      arr/.style={-{Stealth[length=2.4mm]},accent!70,thick}
-    ]
-    \node[box] (rt) {\textbf{Moonshine 运行时}（开源框架，核心逻辑未修改）\\
-      \scriptsize 研究循环、类型化研究日志、
-      记忆检索、验证门禁、 报告生成};
-    \node[box,below=0.68cm of rt] (pack)
-      {\textbf{ramsey-pack}：7 个确定性工具、4 份方法论技能、1 个智能体人格};
-    \node[box,below=0.68cm of pack] (core)
-      {\textbf{marsa} 计算内核、\textbf{growth} 生长回路};
-
-    \draw[arr] (pack) -- (rt);
-    \draw[arr] (core) -- (pack);
-    \node[lbl,right=0.35cm of rt.east,anchor=north west] {应用层};
-    \node[lbl,right=0.35cm of pack.east,anchor=north west] {领域层};
-    \node[lbl,right=0.35cm of core.east,anchor=north west] {计算层};
-  \end{tikzpicture}
-  \end{center}
 
   \vspace{0.3em}
-  \begin{alertblock}{必须补充确定性层的原因}
-    该框架原生的验证机制为\textbf{语言模型评审}，其审查对象是证明过程，
-    无法判定“给定图不含 $K_5$”这类\textbf{计算性断言}。
-    将计算性断言提交语言模型评审，只能得到表述自信但无判别力的回答。
+  \begin{block}{上次已经具备的能力}
+    \scriptsize
+    \begin{itemize}
+      \item \textbf{工具自扩展}：写工具 $\rightarrow$ 写测试 $\rightarrow$ 注册 $\rightarrow$
+            下次运行原生可用（没有测试则拒绝注册）；
+      \item \textbf{能力测量}：held-out 基准（18 题）与能力曲线；
+      \item \textbf{策略先验}：比较结果自动入库，跨运行复用；
+      \item \textbf{已经取得的数学结论}：43/44/45 阶全部 Cayley 图已排除
+            （含非阿贝尔 $D_{22}$ 与 $Z_{11}\rtimes Z_4$，全空间枚举）；
+            其中 43 阶因素数性质覆盖全部顶点传递图。
+    \end{itemize}
+  \end{block}
+
+  \vspace{0.1em}
+  \begin{alertblock}{上次留下的四个未解决问题}
+    \scriptsize
+    \begin{itemize}
+      \item 没有任何联网检索工具，读文献只能依赖模型记忆；
+      \item Cayley 判定主要由脚本/自建慢枚举器完成，正式工具层仍只支持 circulant；
+      \item 统计判定仍是经验阈值，比较与先验没有统一统计检验；
+      \item 搜索未解丢弃近解、默认主循环有 bug、边界口径不统一。
+    \end{itemize}
   \end{alertblock}
 \end{frame}
 
-%% ---------------------------------------------------------------- 工具层
-\begin{frame}{确定性工具层}
+%% ================================================================ 3 增量总览
+\begin{frame}{本次增量总览：从“会造工具”到“可用证据链”}
   \begin{center}
-  \scriptsize
-  \begin{tabular}{@{}llp{0.42\textwidth}@{}}
+  \footnotesize
+  \begin{tabular}{@{}p{0.22\textwidth}p{0.30\textwidth}p{0.40\textwidth}@{}}
     \toprule
-    \textbf{工具} & \textbf{功能} & \textbf{关键性质} \\
+    \textbf{维度} & \textbf{上次节点} & \textbf{本次} \\
     \midrule
-    \code{verify\_construction} & 精确验证构造 & 与搜索器\textbf{独立实现}，担任唯一仲裁者 \\
-    \code{enumerate\_family}    & 穷举结构族   & \textbf{判定性}：可给出族级排除结论 \\
-    \code{search}               & 定预算搜索   & 成功须经独立复核 \\
-    \code{violations}           & 统计违反度   & 精确且低开销 \\
-    \code{compare}              & 多算子比较   & \textbf{统计纪律自检} \\
-    \code{grow}                 & 注册自建工具 & 能力固化 \\
-    \code{prior}                & 查询累积经验 & 经验复用 \\
+    确定性工具 & 7 个 & \gain{8 个}（新增真实文献检索） \\
+    自动化测试 & 46 项 & \gain{77 项}（11 套件，含主循环回归） \\
+    Cayley 能力 & 结论已有；正式工具层仅 circulant & \gain{family=cayley 接入任意群；自建工具升级提速} \\
+    统计判定 & 经验阈值 & \gain{Welch $t$ 检验}（compare 与 prior 统一） \\
+    搜索闭环 & 未解即丢弃近解 & \gain{近解回传 + 热启动 + 冻结基图扩点} \\
+    基准能力 & 18/18，24.15s & \gain{19/19，18.7s}（新增一题反而更快） \\
+    边界口径 & 文档存在 43/44/45 混用 & \gain{统一为 42 顶点下界；开放靶子 43/44/45} \\
     \bottomrule
   \end{tabular}
   \end{center}
 
-  \vspace{0.5em}
+  \vspace{0.35em}
+  \begin{block}{三句话概括本次改进}
+    \footnotesize
+    \begin{enumerate}
+      \item 把“读文献”从模型回忆换成\gain{可溯源的真实文本}；
+      \item 把 Cayley 判定从“已有结论 + 自建慢工具”升级为\gain{正式工具层能力}；
+      \item 把判定与证据链换成\gain{统一 Welch 检验 + 可复核测量}，同时修掉主循环与口径错误。
+    \end{enumerate}
+  \end{block}
+\end{frame}
+
+%% ================================================================ 4 文献检索
+\begin{frame}{改进一：真实文献检索（新增第 8 个确定性工具）}
+  \begin{block}{上次的问题}
+    \small
+    此前智能体\textbf{没有联网检索工具}（Tavily key 未设置），
+    所谓“读文献”实质是模型凭参数化记忆列举方法。
+    项目实测的六处错误中，\textbf{五处出在间接推理}（公式记忆、必要条件误用、计数转述）。
+  \end{block}
+
+  \begin{block}{本次方案：\code{ramsey\_literature}}
+    \small
+    接入 \textbf{arXiv 开放 API}，\gain{无需任何 API key、零额外开销}；
+    支持 \code{search} / \code{read} / \code{list}，结果落盘可复核。
+  \end{block}
+
   \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.33\textwidth}
-      \begin{block}{约束优先于指导}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{关键设计}
         \footnotesize
-        \code{compare} 直接返回 \code{clear\_winner} 或
-        \code{inconclusive}，调用方只能照录。
-        诚实性由\textbf{接口返回值}保证，而非由提示词要求。
+        \begin{itemize}
+          \item 摘要\textbf{原文照录，不转述}——转述即参数化记忆的入口；
+          \item 每条带 arXiv id 与原文链接，\textbf{可溯源}；
+          \item 网络不可达时明确返回错误，并声明\emph{不得改用记忆代替}。
+        \end{itemize}
       \end{block}
     \end{column}
-    \begin{column}{0.33\textwidth}
-      \begin{block}{验证自动化}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{实测与影响}
         \footnotesize
-        构造合法性是有限检查，交由独立实现判定，
-        不以模型输出为依据。
-      \end{block}
-    \end{column}
-    \begin{column}{0.33\textwidth}
-      \begin{block}{反馈结构化}
-        \footnotesize
-        每条结果标注类型（已证明 / 已测量 / 无定论）
-        与作用域，三者不得混用。
+        本地已积累 \gain{15 篇}真实文献记录，含
+        \code{2409.15709}（Angeltveit--McKay，$R(5,5)\le 46$）与
+        \code{2212.12630}（Exoo 下界的复现研究）。
+
+        \vspace{0.3em}
+        由此确认：\textbf{43 阶是素数}、\textbf{Paley 在 43 不可用}；
+        也直接促成下面“开放靶子”口径的修正。
       \end{block}
     \end{column}
   \end{columns}
 \end{frame}
 
-%% ---------------------------------------------------------------- 自主运行实证
-\begin{frame}{自主运行的实证结果}
-  \textbf{实验设置}：研究模式，迭代预算 10 轮；实际执行
-  \key{86 次工具调用}，研究日志 500 行以上。
-
-  \vspace{0.5em}
-  \begin{enumerate}
-    \item \textbf{工具自造。} 框架的结构族枚举仅覆盖循环图；智能体自行实现
-      非循环 Cayley 群枚举器（Gray-code 遍历、分片与断点续跑）。
-      首版因逐掩码重建邻接矩阵而超时，其自行定位根因并改为平移构造。
-
-    \item \textbf{自建工具的自校验。} 在使用前设立 5 个锚点
-      （$n=38$ 应有解；$n=43,44,45,46$ 应无解），逐一复现引擎判定，
-      全部通过后才承认其实现可用。
-
-    \item \textbf{拒绝外推。} 对 23.8\% 的部分扫描，其结论为\emph{“这不是判定，不是排除”}。
-
-    \item \textbf{结论撤回。} 曾给出“强正则图型构造不可能”的论证，
-      后经复查发现该论证依赖无效必要条件，遂主动撤回并标注
-      \emph{“不得引用为已排除”}。
-  \end{enumerate}
-
-  \vspace{0.4em}
-  \begin{block}{}
-    \small
-    上述四类行为共同构成判据：系统具备\textbf{工具构造}、
-    \textbf{自我校验}与\textbf{证据不足时拒绝断言}的能力，
-    而非仅执行预设流程。
+%% ================================================================ 5 通用 Cayley
+\begin{frame}{改进二：Cayley 能力工具化与速度升级}
+  \begin{block}{上次的基础与本次补的缺口}
+    \footnotesize
+    上次已给出 43/44/45 阶全部 Cayley 图排除的结论（含非阿贝尔 $D_{22}$ 与 $Z_{11}\rtimes Z_4$）。
+    但正式工具 \code{ramsey\_enumerate\_family} 仍只支持循环图，自建的 \code{cayley\_enumerate}
+    只覆盖阿贝尔群且约 8k masks/s——结论有了，却没有变成可复用的工具能力。
   \end{block}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.50\textwidth}
+      \begin{block}{方法：把掩码技巧推广到任意群}
+        \footnotesize
+        \begin{itemize}
+          \item $k$-子集 $T$ 是红团 $\iff$
+                $M_T=\{u^{-1}v : u\neq v\in T\}\subseteq S$；
+                蓝团 $\iff$ $S\cap M_T=\varnothing$；
+          \item 平移不改变 $M_T$，只需枚举含单位元的代表元；
+          \item 连接集须逆封闭且不含单位元
+                $\Rightarrow$ 自由度 = 逆封闭“原子”数；
+          \item \textbf{取补约简}：$s=t$ 时 $S$ 与 $S^{c}$ 互补，空间减半。
+        \end{itemize}
+      \end{block}
+    \end{column}
+    \begin{column}{0.46\textwidth}
+      \begin{block}{本次结论与工具化}
+        \footnotesize
+        \begin{itemize}
+          \item 43/44/45 阶全部 Cayley 图\gain{全空间排除}；
+                $D_{22}$ 扫描 $2^{32}$ 个候选、2.23 小时、零解；
+          \item 正式工具新增 \code{family="cayley"} 与 \code{group} 参数，
+                支持 \code{cyclic}、\code{Z11xZ2xZ2}、\code{D\_m}、\code{Z11:Z4}、\code{abelian:...}；
+          \item 自建工具 \code{cayley\_enumerate} 升级到新引擎：
+                实测 $Z_{11}\rtimes Z_4$（$2^{22}$）约 \gain{3 秒}（约 1.4M masks/s），
+                原实现自报约 8k masks/s。
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.3em}
+  \footnotesize\color{black!65}
+  作用域：43 阶为素数，覆盖全部顶点传递图；44/45 阶仅覆盖 Cayley 图，顶点传递但非 Cayley 者尚未覆盖。
 \end{frame}
 
-%% ---------------------------------------------------------------- 生长回路
-\begin{frame}{生长回路：能力跨运行累积的机制}
-  \begin{center}
-  \begin{tikzpicture}[
-      st/.style={draw=accent!55,fill=soft,rounded corners=3pt,
-                 minimum width=2.6cm,minimum height=0.95cm,
-                 align=center,font=\scriptsize},
-      arr/.style={-{Stealth[length=2.2mm]},accent!75,thick},
-      note/.style={font=\tiny\color{black!60},align=center}
-    ]
-    \node[st] (w) {写出工具\\（运行 A）};
-    \node[st,right=0.55cm of w] (t) {编写测试};
-    \node[st,right=0.55cm of t] (g) {\code{grow}\\\code{register}};
-    \node[st,right=0.55cm of g,fill=accent!18] (n) {下次运行\\原生可用};
-    \draw[arr] (w) -- (t);
-    \draw[arr] (t) -- (g);
-    \draw[arr] (g) -- (n);
-    \node[note,below=0.18cm of g] {测试不通过\\则拒绝注册};
-    \node[note,below=0.18cm of n] {能力固化};
-  \end{tikzpicture}
-  \end{center}
+%% ================================================================ 6 统计判定
+\begin{frame}{改进三：统计判定统一为 Welch $t$ 检验}
+  \begin{block}{上次的问题：经验阈值不是统计检验}
+    \small
+    旧规则为“均值差 $>$ 两个标准差的较大者”，无视样本量，且一个离群值就能压掉真信号。
+  \end{block}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{实测反例（$n=44$，各 12 个样本）}
+        \footnotesize
+        \begin{tabular}{@{}lc@{}}
+          \toprule
+          量 & 值 \\
+          \midrule
+          均值差 margin & 9.25 \\
+          噪声地板 noise & 9.47 \\
+          独立 episode 胜出 & \textbf{4 / 4} \\
+          旧规则判定 & 无定论 \\
+          \bottomrule
+        \end{tabular}
+
+        \vspace{0.3em}
+        强信号（4/4 全胜）被一个离群值压掉。
+      \end{block}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{block}{本次：compare 与 prior 统一 Welch}
+        \footnotesize
+        \begin{itemize}
+          \item \code{marsa/stats.py} 纯标准库实现；
+                教科书校验：df$=20$、$t=2.086$ $\Rightarrow p=0.0500$；
+          \item 上述反例给出 $t=-2.65$、df$=20.9$、\gain{$p\approx 0.015$}；
+          \item 修复\textbf{未通过独立验证的 0 被算作 solved}的漏洞；
+          \item 先验按 seed 区间幂等去重，清理 \gain{23 条}测试污染；测试隔离到临时目录；
+          \item 诚实说明：隔离后重跑 \code{eval\_prior} 当前 0/3 单元给出推荐；
+                保留的 6 条历史 episode 仍给出 $p=0.009$ 的推荐，但不宣称其可稳定复现。
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%% ================================================================ 7 搜索闭环与工程修复
+\begin{frame}{改进四：修复主循环，并把“未解近解”变成可用输入}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.48\textwidth}
+      \begin{block}{修复默认路径崩溃}
+        \scriptsize
+        \begin{itemize}
+          \item 默认 \code{ScriptedPlanner} 选择 \code{tabu\_focus}，
+                主循环却把 \code{SAConfig} 传给 \code{run\_operator}，
+                在 \code{replace(..., candidate\_mode=...)} 处直接抛 TypeError；
+          \item 修正为：\code{sa} 用 \code{SAConfig}，其余 \code{tabu*} 用 \code{TabuConfig}；
+          \item 新增 \code{tests/test\_agent.py} 锁定默认规划器、四种算子与 \code{AdaptivePlanner}。
+        \end{itemize}
+      \end{block}
+
+      \begin{block}{边界口径修正}
+        \scriptsize
+        $R(5,5)\ge 43$ 对应 \textbf{42 顶点}合法染色；开放靶子为
+        \gain{$n=43,44,45$}，其中 $n=43$（903 条边）最优先。
+      \end{block}
+    \end{column}
+
+    \begin{column}{0.48\textwidth}
+      \begin{block}{搜索接口新增能力}
+        \scriptsize
+        \begin{itemize}
+          \item 未解时也返回当前最优 \code{graph6}（近解不再被丢弃）；
+          \item \code{init\_graph6}：从任意历史染色热启动；
+          \item \code{extend\_from}：给定 $n-1$ 顶点已验证合法染色，
+                新增第 $n$ 个顶点并\textbf{冻结旧边}，只搜索新顶点的 $n-1$ 条关联边；
+          \item 内核支持 \code{active\_edges} 限定可翻转边集；已用 $30\rightarrow31$ 验证接口与冻结，真实 $42\rightarrow43$ 实验尚未运行。
+        \end{itemize}
+      \end{block}
+    \end{column}
+  \end{columns}
 
   \vspace{0.2em}
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.48\textwidth}
-      \begin{block}{S1\quad 工具自扩展}
-        \footnotesize
-        注册接口强制要求提供测试文件；缺失即返回错误。
-        \textbf{未经验证的自建工具会将其错误结果传播至后续全部运行，
-        且难以归因，其危害大于缺少该工具。}
-      \end{block}
-    \end{column}
-    \begin{column}{0.48\textwidth}
-      \begin{block}{S2\quad 能力测量}
-        \footnotesize
-        16 题留出基准，全部答案来自本项目自身的完整枚举。
-        主指标为 \textbf{通过题数 / 总题数}；
-        \textbf{因工具缺失而跳过者计为未通过}。
-      \end{block}
-    \end{column}
-  \end{columns}
-
-  \vspace{0.3em}
-  \begin{block}{S3\quad 策略先验}
-    \footnotesize
-    每次算子比较自动入库；后续以一次查询替代多轮测量。
-    推荐须满足\textbf{跨 $\ge 2$ 次独立实验一致}且\textbf{均值差超过噪声地板}，
-    否则返回 \code{inconclusive} 且不给出推荐值。推荐不跨 $n$ 迁移。
-  \end{block}
-\end{frame}
-
-%% ---------------------------------------------------------------- 能力测量
-\begin{frame}{能力增长的可测量证据}
-  \begin{columns}[T,onlytextwidth]
-    \begin{column}{0.46\textwidth}
-      \centering
-      \begin{tikzpicture}[x=0.97cm,y=0.044cm]
-        %% 坐标轴
-        \draw[black!45,-{Stealth[length=2mm]}] (0,0) -- (0,112);
-        \draw[black!45] (0,0) -- (5.75,0);
-        %% 网格与刻度
-        \foreach \y in {25,50,75,100}{
-          \draw[black!12] (0,\y) -- (5.7,\y);
-          \node[left,font=\tiny,black!60] at (0,\y) {\y};
-        }
-        \node[font=\tiny,black!60,rotate=90,anchor=south] at (-0.75,56) {基准通过率(\%)};
-        %% 柱
-        \foreach \i/\v/\cov in {1/76.9/1, 2/100/2, 3/100/2, 4/100/3, 5/100/3}{
-          \fill[accent!55] (\i-0.28,0) rectangle (\i+0.28,\v);
-          \node[above,font=\tiny] at (\i,\v) {\v};
-          \node[below,font=\tiny] at (\i,-2) {\i};
-          \node[below,font=\tiny,black!55] at (\i,-9) {\cov};
-        }
-        \node[font=\tiny,black!60] at (3,-19) {运行序号};
-        \node[font=\tiny,black!60] at (3,-26) {下行数字为工具覆盖种类数};
-      \end{tikzpicture}
-    \end{column}
-
-    \begin{column}{0.50\textwidth}
-      \begin{block}{读数}
-        \footnotesize
-        \begin{tabular}{@{}ccc@{}}
-          \toprule
-          运行 & 通过率 & 工具覆盖 \\
-          \midrule
-          1 & 76.9\% & 1 \\
-          2 & 100.0\% & 2 \\
-          4 & 100.0\% & 3 \\
-          5 & 100.0\% & 3 \\
-          \bottomrule
-        \end{tabular}
-        \vspace{0.4em}
-
-        首末对比：\key{+23.1 个百分点}，工具覆盖 \key{+2 种}。
-      \end{block}
-
-      \begin{block}{指标设计的取舍}
-        \footnotesize
-        若以“通过 / 实际尝试”为主指标，则因工具缺失而跳过者不计入分母，
-        能力下降无法体现。改用绝对指标后，
-        \textbf{能力退化在曲线上可见}。
-      \end{block}
-    \end{column}
-  \end{columns}
-\end{frame}
-
-%% ---------------------------------------------------------------- 数学产出
-\begin{frame}{领域产出：判定性结论}
-  \begin{center}
-  \scriptsize
-  \begin{tabular}{@{}p{0.52\textwidth}p{0.36\textwidth}@{}}
-    \toprule
-    \textbf{结论} & \textbf{类型与作用域} \\
-    \midrule
-    循环图族在 $n\in\{39,42,43,44,45,46\}$ 上无解 & 已证明（全空间枚举） \\
-    循环图族在 $n\in\{30\text{--}38,40,41\}$ 上有解 & 已证明（全空间枚举） \\
-    循环图族存在性非单调（$n=33$ 有解，$34,35$ 无解） & 已证明 \\
-    $R(4,6)$ 循环族在 $n=36\text{--}41$ 全无解 & 已证明（子族排除） \\
-    \textbf{43 阶全部顶点传递图已排除} & 已证明（素数阶 $\Rightarrow$ 循环） \\
-    \textbf{45 阶不存在可行的 Cayley 图} & 已证明（全部群枚举） \\
-    \textbf{44 阶 4 群全部判定无解} & 已证明（含非阿贝尔 $Z_{11}\rtimes Z_4$、$D_{22}$） \\
-    \bottomrule
-  \end{tabular}
-  \end{center}
-
-  \vspace{0.15em}
-  \begin{block}{由文献确定的搜索空间边界}
+  \begin{block}{验证结果}
     \scriptsize
-    \setlength{\itemsep}{1pt}
-    \begin{itemize}
-      \item \textbf{43 阶是素数}，素数阶顶点传递图必为循环图（Sabidussi），
-        故循环族的否定结论已覆盖 43 阶\textbf{全部}顶点传递图；
-      \item \textbf{Paley 方向为空}：$43\equiv 3\pmod 4$，而 Paley 要求
-        $q\equiv 1\pmod 4$；素数阶 Paley 图本身即循环图；
-      \item \textbf{45 阶全部群皆阿贝尔}（Sylow 计数强制正规），
-        即 $Z_{45}$ 与 $Z_5\times Z_3\times Z_3$，均已枚举，解数均为 0；
-      \item \textbf{44 阶共 4 群全部判定无解}（含非阿贝尔的 $Z_{11}\rtimes Z_4$ 与 $D_{22}$）。
-    \end{itemize}
-    \vspace{0.1em}
-    \textbf{完整结论}：$n=43,44,45$ 上不存在给出合法 (5,5)-染色的 Cayley 图；
-    其中 43 阶因素数性质覆盖\textbf{全部}顶点传递图；44/45 阶仅覆盖 Cayley 图。
+    自动化测试 \gain{46 $\rightarrow$ 77 项}（11 个套件全通过）；
+    \code{cayley\_enumerate} 8 项锚点全通过；Tier-1 基准 \gain{19/19，100\%}。
   \end{block}
-
-  \scriptsize\color{black!65}
-  说明：$R(5,5)$ 的已知界未被改进；数学结论为副产物。
 \end{frame}
 
-%% ---------------------------------------------------------------- 演示
-\begin{frame}[fragile]{现场演示}
-  \begin{block}{运行入口}
-    \begin{semiverbatim}
-\small
-cd D:\\myagent
-.\\marsa.ps1 doctor     \ \ \ \# 六项环境自检
-.\\marsa.ps1 tools      \ \ \ \# 已固化能力与能力曲线
-.\\marsa.ps1 run "用 ramsey_compare 比较 n=44 上两个算子，
-                 各 4 个 seed、8 秒预算"
-    \end{semiverbatim}
-  \end{block}
-
-  \vspace{0.3em}
-  \begin{block}{预期观察}
-    \footnotesize
-    \begin{enumerate}
-      \item 智能体先调用 \code{ramsey\_prior} 查询先验，再决定是否重新测量；
-      \item \code{ramsey\_compare} 返回 \code{inconclusive} 时，
-        其\textbf{照录“无定论”}，不改写为“略优”。
-    \end{enumerate}
-    \vspace{0.3em}
-    \textbf{该行为即为设计目标}：比较结果落在种子噪声内时，
-    系统拒绝给出优劣判断。
-  \end{block}
-
-  \vspace{0.3em}
-  \footnotesize\color{black!70}
-  备用方案：\code{.\textbackslash marsa.ps1 benchmark} —— 纯确定性、不调用语言模型、
-  30 秒内完成，不受网络与接口状态影响。
-\end{frame}
-
-%% ---------------------------------------------------------------- 局限
-\begin{frame}{局限与后续工作}
+%% ================================================================ 8 能力曲线与边界
+\begin{frame}{能力增长证据与当前边界}
   \begin{columns}[T,onlytextwidth]
     \begin{column}{0.48\textwidth}
-      \begin{block}{当前局限}
-        \scriptsize
-        \begin{tabular}{@{}p{0.40\textwidth}p{0.46\textwidth}@{}}
+      \begin{block}{能力基准（Tier 1，确定性）}
+        \footnotesize
+        \begin{tabular}{@{}ccccc@{}}
           \toprule
-          项 & 状态 \\
+          节点 & 题数 & 通过率 & 工具覆盖 & 耗时 \\
           \midrule
-          $R(5,5)$ 的界 & 未改进（仍为 43--46） \\
-          上界（证明型） & 不支持，仅有构造工具 \\
-          巨大族枚举 & 受算力限制（$2^{23}$ 可行，$2^{43}$ 不可行） \\
-          统计显著性 & 由工具层保证，智能体自身不具备 \\
-          长时程无人值守 & 已验证 15 轮 \\
+          上次（第 8 点） & 18 & 100\% & 4 & 24.15s \\
+          本次（第 9 点） & \gain{19} & \gain{100\%} & 4 & \gain{18.7s} \\
           \bottomrule
         \end{tabular}
+
+        \vspace{0.4em}
+        新题是 44 阶非阿贝尔 Cayley 族 $Z_{11}\rtimes Z_4$ 的全空间判定；
+        自建工具 \code{cayley\_enumerate} 升级后更快却更省时。
+      \end{block}
+
+      \begin{block}{测试与锚点}
+        \footnotesize
+        77 项测试（新增主循环回归 3 项、搜索接口 6 项、先验去重 1 项、统计漏洞回归 1 项）；
+        枚举器 8 项锚点（含非阿贝尔 $D_{10}$、abelian 语法、超上限显式 skipped）。
       \end{block}
     \end{column}
 
     \begin{column}{0.48\textwidth}
-      \begin{block}{后续工作（按优先级）}
-        \scriptsize
-        \begin{enumerate}
-          \item \textbf{S4 技能自蒸馏}：由失败路径提炼规则并改写自身技能，
-            须配置回归门禁。该层风险最高。
-          \item \textbf{Tier 2 基准}：以完整自主运行度量决策能力
-            （现有基准仅覆盖工具层）。
-          \item 完成两个待枚举族：
-            $Z_{11}\times Z_2\times Z_2$ @ $n=44$；
-            $Z_5\times Z_3\times Z_3$ @ $n=45$。
-          \item 跨会话状态延续。
-        \end{enumerate}
+      \begin{block}{完整数学结论及作用域}
+        \footnotesize
+        \begin{itemize}
+          \item \textbf{43 阶}：$Z_{43}$ 无解；43 为素数，覆盖\textbf{全部}顶点传递图；
+          \item \textbf{44 阶}：$Z_{44}$、$Z_{11}\times Z_2\times Z_2$、
+                $Z_{11}\rtimes Z_4$、$D_{22}$ 全部 Cayley 图无解；
+          \item \textbf{45 阶}：$Z_{45}$、$Z_5\times Z_3\times Z_3$ 全部无解。
+        \end{itemize}
+        全部为全空间穷举判定；但 44/45 阶非 Cayley 的顶点传递图尚未覆盖。
+      \end{block}
+
+      \begin{block}{仍未完成 / 边界}
+        \footnotesize
+        $R(5,5)$ 的界未改进（仍为 43--46）；大型非 Cayley 顶点传递图未覆盖；
+        真实的 $42\rightarrow43$ 扩展实验未运行；S4 技能自蒸馏与 Tier 2 决策基准未做；
+        上界证明型任务不支持。
       \end{block}
     \end{column}
   \end{columns}
-
-  \vspace{0.4em}
-  \begin{alertblock}{一条由实测确立的工作原则}
-    \footnotesize
-    在智能体自行归纳的六处错误中，五处源于\textbf{间接推理}
-    （必要条件误用、公式记忆、计数转述），一处于报告转述；
-    而经\textbf{枚举与直接验证}得到的四条结论均未出错。
-
-    \vspace{0.2em}
-    因此：对“证明性”论述一律以工具复核；对工具直接给出的判定可以采信。
-    \textbf{验证器是唯一仲裁者。}
-  \end{alertblock}
 \end{frame}
 
-%% ---------------------------------------------------------------- 结论
-\begin{frame}{结论}
-  \begin{block}{}
-    \normalsize
-    本文构建了一个具备能力自扩展机制的数学研究智能体，并给出其能力增长的
-    可测量证据。主要工作包括：
+%% ================================================================ 9 结论
+\begin{frame}{结论与方法论}
+  \begin{block}{本次改进的共同模式}
+    \small
+    三项能力扩展（文献、群论、统计）都不是靠改提示词，而是靠
+    \textbf{补确定性工具}与\textbf{换掉不可靠的判定规则}；
+    同时修正了一个数学口径错误、一个默认路径崩溃，并把
+    “未解近解”接回搜索闭环。
+  \end{block}
+
+  \vspace{0.3em}
+  \begin{block}{下一步（按优先级）}
+    \scriptsize
     \begin{enumerate}
-      \item 在开源框架之上补充\textbf{确定性验证层}，使计算性断言可被精确裁决，
-        并将统计纪律内置于工具接口；
-      \item 实现\textbf{生长回路}，使运行中产生的代码经验经校验后固化为
-        后续运行可直接调用的能力，并以留出基准度量其增益；
-      \item 以三次真实自主运行给出实证：系统可自行构造工具、自我校验、
-        在证据不足时拒绝断言，并在获得反证时撤回结论。
+      \item 用已验证的 42 顶点合法染色做真实的 $42\rightarrow43$ 冻结基图扩点实验（$n=43$ 是当前最便宜的开放靶子）；
+      \item 调研并枚举 44/45 阶顶点传递但非 Cayley 的图；
+      \item 统计：增加 seed/episode，检查 $p$ 值推荐在全新测量下是否可复现；
+      \item Tier 2 基准（完整自主运行测决策）与 S4 技能自蒸馏（配回归门禁）。
     \end{enumerate}
   \end{block}
 
-  \vspace{0.6em}
+  \vspace{0.2em}
   \begin{block}{}
-    \normalsize
     \centering
-    传统方法改进的是\textbf{解}；本系统改进的是\textbf{自身}。\\[0.35em]
-    能力曲线表明：在无人工干预的条件下，
-    系统可以做到\textbf{下一次运行优于上一次}。
+    \footnotesize
+    \key{验证器是唯一仲裁者}：计算性断言交给独立实现；
+    比较性断言交给统计检验；结论必须带类型与作用域。
   \end{block}
 
-  \vspace{0.4em}
-  \footnotesize\color{black!60}
+  \vspace{0.2em}
+  \scriptsize\color{black!60}
   代码与运行记录：\texttt{github.com/Bitwild4ever/marsa-ramsey-agent}
 \end{frame}
 
