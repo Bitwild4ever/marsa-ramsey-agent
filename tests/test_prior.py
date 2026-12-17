@@ -27,8 +27,12 @@ def ok(msg):
     print(f"  [PASS] {msg}")
 
 
+_episode_counter = [0]
+
+
 def _episode(n, budget, per_op, verdict="clear_winner", winner=None):
-    """造一条 episode 写进临时先验表。"""
+    """造一条 episode 写进临时先验表（每次使用不同 seed_base，模拟独立实验）。"""
+    _episode_counter[0] += 50
     eps = []
     for op, vals in per_op.items():
         mean = sum(vals) / len(vals)
@@ -40,7 +44,7 @@ def _episode(n, budget, per_op, verdict="clear_winner", winner=None):
     prior.record_comparison({
         "n": n, "s": 5, "t": 5, "budget_seconds": budget,
         "seeds": len(next(iter(per_op.values()))),
-        "seed_base": 0, "verdict": verdict, "winner": winner,
+        "seed_base": _episode_counter[0], "verdict": verdict, "winner": winner,
         "margin": 0, "noise_floor": 0, "per_operator": per,
     })
 
@@ -102,6 +106,29 @@ def test_inconsistent_across_episodes():
     ok(f"跨 episode 不一致时拒绝推荐（status={r['status']}）")
 
 
+def test_same_seed_range_dedup():
+    """同单元、同 seed 区间、同算子的重复测量（数值有抖动）只入库一次。"""
+    before = len(prior.load_episodes())
+
+    def mk(a_vals, b_vals):
+        per = {}
+        for op, vals in (("a", a_vals), ("b", b_vals)):
+            mean = sum(vals) / len(vals)
+            per[op] = {"violations": list(vals), "mean": round(mean, 2),
+                       "std": 1.0}
+        return {"n": 60, "s": 5, "t": 5, "budget_seconds": 3.0,
+                "seeds": 3, "seed_base": 77, "verdict": "clear_winner",
+                "winner": "a", "margin": 0, "noise_floor": 0,
+                "per_operator": per}
+
+    prior.record_comparison(mk([10, 12, 11], [20, 22, 21]))
+    prior.record_comparison(mk([10, 13, 11], [20, 21, 21]))   # 同设计，数值抖动
+    eps = [e for e in prior.load_episodes() if e.get("cell") == "n60_s5_t5_b3"]
+    assert len(eps) == 1, f"重复测量被错误计为 {len(eps)} 条独立 episode"
+    assert len(prior.load_episodes()) == before + 1
+    ok("同 seed 区间重复测量即使数值不同也只入库一次（按实验设计去重）")
+
+
 def test_solved_beats_measurement():
     """有算子解出过（违反度 0）时，它必须压倒均值比较。"""
     for _ in range(2):
@@ -123,6 +150,7 @@ if __name__ == "__main__":
     test_inconclusive_within_noise()
     test_single_episode_refused()
     test_inconsistent_across_episodes()
+    test_same_seed_range_dedup()
     test_solved_beats_measurement()
     print("\n" + "=" * 70)
     print(f"全部通过：{passed} 项测试")

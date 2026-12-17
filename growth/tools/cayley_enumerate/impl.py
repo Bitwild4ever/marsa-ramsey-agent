@@ -1,27 +1,34 @@
-"""Fast, exact Cayley-family enumerator for (s,t)=(5,5) on abelian groups.
+"""Fast, exact Cayley-family enumerator for (s,t) colourings.
 
-Design (performance-critical):
-  * The red graph is Cay(G,S).  Its adjacency row for group element g is the
-    translate of row 0 by g, so we build ONE row (a bitmask over element
-    indices) and derive every other row by index translation.
-  * Gray-code enumeration of the connection set: consecutive masks differ in
-    exactly one inverse-closed pair, so the red row is updated with one XOR.
-  * Clique test is exact and uses the standard "extend by larger vertices"
-    DP over bitmasks, with a degree prefilter: a k-clique needs every member
-    to have degree >= k-1, so vertices below that are dropped first.  This
-    is a sound filter (it can only remove vertices that cannot be in a
-    k-clique), so it never changes the verdict.
-  * Pruning: if the red graph already contains a K_s, or the blue graph
-    already contains a K_t, the mask is invalid and we skip the full count.
-    Pruning only ever skips masks that are genuinely invalid.
+Upgraded implementation: delegates the hot loop to `marsa.cayley`, which
+precomputes inverse-closed atom masks and tests a candidate connection set in
+a few bit operations (~1.4-1.9 million candidates/second, vs ~8 thousand in the
+original agent-written version). Supports all finite groups that have a
+built-in multiplication table here: abelian groups via `factors` (compatible
+with the original API) and non-abelian groups via `group` (e.g. 'D22',
+'Z11:Z4').
 
-Family: G abelian of order n, S inverse-closed, 0 not in S.  For G = Z_n this
-is exactly the circulant family.
+Family: G finite of order n, S inverse-closed, identity not in S.
 """
 
 import itertools
 import sys
 import time
+from pathlib import Path
+
+try:
+    from marsa.cayley import (
+        CayleyChecker, abelian_table, cyclic_table, dihedral_table,
+        enumerate_cayley, semidirect_z11_z4_table,
+    )
+except ImportError:  # 在未设置 PYTHONPATH 的独立进程里运行时，定位仓库根目录
+    _ROOT = Path(__file__).resolve().parents[3]
+    if str(_ROOT) not in sys.path:
+        sys.path.insert(0, str(_ROOT))
+    from marsa.cayley import (
+        CayleyChecker, abelian_table, cyclic_table, dihedral_table,
+        enumerate_cayley, semidirect_z11_z4_table,
+    )
 
 
 # ---------------------------------------------------------------- groups
@@ -65,218 +72,135 @@ def abelian_groups(n):
     return sorted(out, reverse=True)
 
 
-def elements(factors):
-    return list(itertools.product(*[range(f) for f in factors]))
-
-
-def add(a, b, factors):
-    return tuple((x + y) % f for x, y, f in zip(a, b, factors))
-
-
-def neg(a, factors):
-    return tuple((-x) % f for x, f in zip(a, factors))
-
-
-def gcd(a, b):
-    while b:
-        a, b = b, a % b
-    return a
-
-
-def lcm(a, b):
-    return a // gcd(a, b) * b
-
-
-def order(a, factors):
-    o = 1
-    for x, f in zip(a, factors):
-        if x == 0:
-            continue
-        o = lcm(o, f // gcd(x, f))
-    return o
-
-
-def free_bits(factors):
-    """Return (involutions, inverse_pairs) of G minus {0}."""
-    els = [e for e in elements(factors) if any(e)]
-    invol = [e for e in els if order(e, factors) == 2]
-    pairs = []
-    seen = set()
-    for e in els:
-        if order(e, factors) == 2:
-            continue
-        ne = neg(e, factors)
-        key = frozenset([e, ne])
-        if key in seen:
-            continue
-        seen.add(key)
-        pairs.append((e, ne))
-    return invol, pairs
-
-
-# ---------------------------------------------------------------- clique test
-
-def has_clique(adj, k):
-    """True iff the graph with adjacency bitmasks `adj` contains a k-clique.
-
-    Exact.  Vertices of degree < k-1 are dropped first (sound: such a vertex
-    cannot lie in a k-clique), which is the main speedup on dense-ish graphs.
-    """
-    n = len(adj)
-    if k <= 1:
-        return n >= k
-    if k == 2:
-        return any(adj)
-    # degree prefilter
-    keep = 0
-    for v in range(n):
-        if bin(adj[v]).count("1") >= k - 1:
-            keep |= 1 << v
-    if bin(keep).count("1") < k:
-        return False
-    adj = [adj[v] & keep for v in range(n)]
-    for start in range(n):
-        if not (keep >> start) & 1:
-            continue
-        stack = [(start, adj[start] & ~((1 << (start + 1)) - 1), 1)]
-        while stack:
-            v, cand, size = stack.pop()
-            if size == k:
-                return True
-            c = cand
-            while c:
-                low = c & -c
-                u = low.bit_length() - 1
-                c ^= low
-                stack.append((u, c & adj[u], size + 1))
-    return False
-
-
-def count_cliques(adj, k):
-    n = len(adj)
-    if k <= 1:
-        return n
-    total = 0
-    for start in range(n):
-        stack = [(start, adj[start] & ~((1 << (start + 1)) - 1), 1)]
-        while stack:
-            v, cand, size = stack.pop()
-            if size == k:
-                total += 1
-                continue
-            c = cand
-            while c:
-                low = c & -c
-                u = low.bit_length() - 1
-                c ^= low
-                stack.append((u, c & adj[u], size + 1))
-    return total
-
-
-# ---------------------------------------------------------------- enumeration
-
-def enumerate_group(n, factors, s=5, t=5, limit=None, stop_at_first=True,
-                     verbose=False):
-    """Exhaustively decide whether some inverse-closed S gives a valid
-    (s,t)-colouring of Cay(G,S).  Returns a verdict dict."""
-    invol, pairs = free_bits(factors)
-    k = len(invol) + len(pairs)
-    space = 1 << k
-    if limit is not None and space > limit:
-        return {"group": factors, "free_parameters": k, "space_size": space,
-                "skipped": True, "solutions_found": None,
-                "witness_connection_set": None, "elapsed_seconds": 0.0,
-                "checked": 0}
-
-    els = elements(factors)
-    idx = {e: i for i, e in enumerate(els)}
-    full = (1 << n) - 1
-
-    # Each free bit contributes a set of element-indices to the connection set.
-    bit_sets = []
-    for e in invol:
-        bit_sets.append(1 << idx[e])
-    for (e, ne) in pairs:
-        bit_sets.append((1 << idx[e]) | (1 << idx[ne]))
-
-    # Translation table: index of els[i] + els[j].
-    trans = [[idx[add(els[i], els[j], factors)] for j in range(n)]
-             for i in range(n)]
-
-    def adj_from_row0(row0):
-        """All adjacency rows by translation of row 0."""
-        adj = [0] * n
-        for i in range(n):
-            m = 0
-            c = row0
-            while c:
-                low = c & -c
-                j = low.bit_length() - 1
-                c ^= low
-                m |= 1 << trans[i][j]
-            adj[i] = m
-        return adj
-
-    found = 0
-    witness = None
-    checked = 0
-    t0 = time.time()
-
-    # Gray-code walk over the 2^k masks so each step flips one bit_set.
-    S_mask = 0
-    prev_gray = 0
-    for step in range(space):
-        gray = step ^ (step >> 1)
-        if step > 0:
-            diff = gray ^ prev_gray
-            b = diff.bit_length() - 1
-            S_mask ^= bit_sets[b]
-        prev_gray = gray
-
-        adj = adj_from_row0(S_mask)
-        checked += 1
-
-        # Exact pruning: reject as soon as either colour has a forbidden clique.
-        if has_clique(adj, s):
-            continue
-        comp = [full & ~adj[i] & ~(1 << i) for i in range(n)]
-        if has_clique(comp, t):
-            continue
-
-        found += 1
-        if witness is None:
-            witness = sorted(i for i in range(n) if S_mask >> i & 1)
-        if stop_at_first:
-            break
-
-    return {"group": factors, "free_parameters": k, "space_size": space,
-            "solutions_found": found, "witness_connection_set": witness,
-            "elapsed_seconds": round(time.time() - t0, 2), "skipped": False,
-            "checked": checked}
-
-
 def group_tag(g, n):
     return "Z_%d" % n if g == (n,) else " x ".join("Z_%d" % f for f in g)
 
 
+def _resolve_group(n, factors, group):
+    """返回 (table, label)。factors 为阿贝尔分解；group 为命名群。"""
+    gname = str(group or "").strip()
+    if gname:
+        gl = gname.lower().replace(" ", "").replace("×", "x")
+        if gl.startswith("d_"):
+            gl = "d" + gl[2:]
+        if gl in ("cyclic", "z%d" % n, "z_%d" % n):
+            return cyclic_table(n), "Z_%d" % n
+        if gl.startswith("d") and gl[1:].isdigit():
+            m = int(gl[1:])
+            if 2 * m != n:
+                raise ValueError("D_%d has order %d, expected n=%d" % (m, 2 * m, n))
+            table, _ = dihedral_table(m)
+            return table, "D_%d" % m
+        if gl in ("semidirect", "z11:z4", "z11.z4", "dic11", "z11⋊z4"):
+            if n != 44:
+                raise ValueError("Z_11 semidirect Z_4 has order 44, expected n=%d" % n)
+            table, _ = semidirect_z11_z4_table()
+            return table, "Z_11 semidirect Z_4"
+        if gl.startswith("abelian:") or (gl.startswith("z") and "x" in gl):
+            spec = gl.split(":", 1)[1] if gl.startswith("abelian:") else gl
+            fac = []
+            if gl.startswith("abelian:"):
+                toks = [x for x in spec.replace("x", ",").split(",") if x]
+                if not all(tok.isdigit() for tok in toks):
+                    raise ValueError("cannot parse group %r (example: abelian:11,2,2)" % gname)
+                fac = [int(tok) for tok in toks]
+            else:
+                for tok in [x for x in spec.split("x") if x]:
+                    if not tok.startswith("z") or not tok[1:].isdigit():
+                        raise ValueError("cannot parse group %r" % gname)
+                    fac.append(int(tok[1:]))
+            prod = 1
+            for f in fac:
+                prod *= f
+            if prod != n:
+                raise ValueError("group factors %s have order %d, expected n=%d"
+                                 % (fac, prod, n))
+            table, _ = abelian_table(fac)
+            return table, " x ".join("Z_%d" % f for f in fac)
+        raise ValueError("cannot parse group %r; examples: 'cyclic', 'Z11xZ2xZ2', "
+                         "'D22', 'Z11:Z4', 'abelian:11,2,2'" % gname)
+    fa = list(factors) if factors else [n]
+    prod = 1
+    for f in fa:
+        prod *= int(f)
+    if prod != n:
+        raise ValueError("factors %s have order %d, expected n=%d" % (fa, prod, n))
+    table, _ = abelian_table([int(f) for f in fa])
+    return table, group_tag(tuple(int(f) for f in fa), n)
+
+
+# ---------------------------------------------------------------- enumeration
+
+def enumerate_group(n, factors=None, s=5, t=5, limit=None, stop_at_first=True,
+                    verbose=False, group=""):
+    """Exhaustively decide whether some inverse-closed S gives a valid
+    (s,t)-colouring of Cay(G,S).  Returns a verdict dict.
+
+    `factors` specifies an abelian group (prime-power decomposition, e.g.
+    [11, 2, 2]); `group` can instead name any built-in group (e.g. 'D22',
+    'Z11:Z4', 'cyclic').  Results include solutions_found, witness_connection_set,
+    checked and elapsed_seconds.
+    """
+    n = int(n)
+    s, t = int(s), int(t)
+    table, label = _resolve_group(n, factors, group)
+    checker = CayleyChecker(table, s, t)
+    k = checker.k
+    space = 1 << k
+    if limit is not None and space > int(limit):
+        return {"group": factors if not group else group, "group_label": label,
+                "free_parameters": k, "space_size": space, "skipped": True,
+                "solutions_found": None, "witness_connection_set": None,
+                "elapsed_seconds": 0.0, "checked": 0}
+
+    t0 = time.time()
+    r = enumerate_cayley(table, s, t, limit=None,
+                         stop_at_first=bool(stop_at_first),
+                         complement_reduce=False)
+    if r.get("skipped"):
+        return {"group": factors if not group else group, "group_label": label,
+                "free_parameters": k, "space_size": space, "skipped": True,
+                "solutions_found": None, "witness_connection_set": None,
+                "elapsed_seconds": round(time.time() - t0, 3), "checked": 0,
+                "reason": r.get("reason", "space exceeds MAX_SPACE")}
+    elapsed = round(time.time() - t0, 3)
+    found = r.get("solutions") or []
+    witness = None
+    if found:
+        witness = sorted(checker.connection_set(found[0]))
+    if verbose:
+        print("  %-10s n=%d s=%d t=%d free=%d space=%d solutions=%d time=%ss"
+              % (label, n, s, t, k, space, len(found), elapsed), flush=True)
+    return {"group": factors if not group else group, "group_label": label,
+            "free_parameters": k, "space_size": space,
+            "solutions_found": len(found), "witness_connection_set": witness,
+            "elapsed_seconds": elapsed, "skipped": False,
+            "checked": int(r.get("checked", 0))}
+
+
 def main():
-    n = int(sys.argv[1]) if len(sys.argv) > 1 else 44
-    s = int(sys.argv[2]) if len(sys.argv) > 2 else 5
-    t = int(sys.argv[3]) if len(sys.argv) > 3 else 5
-    limit = int(sys.argv[4]) if len(sys.argv) > 4 else (1 << 22)
-    print("n=%d s=%d t=%d limit=%d" % (n, s, t, limit), flush=True)
+    args = sys.argv[1:]
+    n = int(args[0]) if len(args) > 0 else 44
+    s = int(args[1]) if len(args) > 1 else 5
+    t = int(args[2]) if len(args) > 2 else 5
+    limit = int(args[3]) if len(args) > 3 else (1 << 22)
+    group = args[4] if len(args) > 4 else ""
+    print("n=%d s=%d t=%d limit=%d group=%r" % (n, s, t, limit, group), flush=True)
+    if group:
+        r = enumerate_group(n, None, s, t, limit=limit, group=group, verbose=True)
+        print("  result:", r)
+        return
     for g in abelian_groups(n):
-        invol, pairs = free_bits(g)
-        k = len(invol) + len(pairs)
-        tag = group_tag(g, n)
-        if (1 << k) > limit:
-            print("  %-22s free=%3d space=2^%d SKIPPED (over limit)"
-                  % (tag, k, k), flush=True)
-            continue
         r = enumerate_group(n, g, s, t, limit=limit)
-        print("  %-22s free=%3d space=%10d checked=%10d solutions=%s time=%ss witness=%s"
-              % (tag, k, r["space_size"], r["checked"], r["solutions_found"],
-                 r["elapsed_seconds"], r["witness_connection_set"]), flush=True)
+        if r["skipped"]:
+            print("  %-22s free=%3d space=2^%d SKIPPED (over limit)"
+                  % (group_tag(g, n), r["free_parameters"], r["free_parameters"]),
+                  flush=True)
+        else:
+            print("  %-22s free=%3d space=%10d checked=%10d solutions=%s time=%ss witness=%s"
+                  % (group_tag(g, n), r["free_parameters"], r["space_size"],
+                     r["checked"], r["solutions_found"], r["elapsed_seconds"],
+                     r["witness_connection_set"]), flush=True)
 
 
 if __name__ == "__main__":

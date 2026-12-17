@@ -93,6 +93,27 @@ cyclic = [g for g in groups44
 assert len(cyclic) == 1, f"44 阶阿贝尔群中应恰有一个循环群，实得 {cyclic}"
 ok(f"abelian_groups(44) 给出 {len(groups44)} 种群结构，其中恰一个循环群 {cyclic[0]}")
 
+# ---------------------------------------------------------------------------
+# 锚点 6：非阿贝尔命名群接口可用（小空间 D_10，阶 20）
+# ---------------------------------------------------------------------------
+r_d10 = enumerate_group(20, None, 4, 5, group="D_10", stop_at_first=True)
+assert not r_d10.get("skipped"), r_d10
+assert r_d10["group_label"] == "D_10", r_d10
+assert r_d10["solutions_found"] is not None, r_d10
+ok(f"命名群非阿贝尔接口可用：D_10 (4,5) solutions_found={r_d10['solutions_found']}")
+
+# 锚点 7：abelian:11,2,2 逗号写法解析正确（小例子 abelian:2,2,3 阶 12）
+r_ab = enumerate_group(12, None, 4, 4, group="abelian:2,2,3", stop_at_first=True)
+assert not r_ab.get("skipped"), r_ab
+assert r_ab["group_label"] == "Z_2 x Z_2 x Z_3", r_ab
+ok(f"abelian:2,2,3 解析正确：group_label={r_ab['group_label']}")
+
+# 锚点 8：超过 2^34 上限必须显式 skipped=True，绝不能谎报 0 解
+r_big = enumerate_group(48, None, 3, 3, group="D24")
+assert r_big.get("skipped") is True, r_big
+assert r_big["solutions_found"] is None, r_big
+ok("超上限空间显式 skipped=True，solutions_found=None（不谎报无解）")
+
 elapsed = time.perf_counter() - t0
 checked = r30.get("checked", 0) + r34.get("checked", 0)
 print()
@@ -100,6 +121,5 @@ print(f"全部通过：{passed} 项锚点校验")
 print(f"耗时 {elapsed:.1f}s，检查约 {checked:,} 个候选")
 if elapsed > 0 and checked:
     print(f"实测速度 ≈ {checked / elapsed:,.0f} masks/s")
-    print("注意：引擎是约 200 万 masks/s，本枚举器慢约两个数量级；"
-          "大空间必须分片。")
-print("结论：该枚举器在循环族上与独立实现的引擎一致，可用于非循环群。")
+print("结论：该枚举器已升级到 marsa.cayley 引擎（任意群，含非阿贝尔），"
+      "并保持与循环族引擎锚点一致。")

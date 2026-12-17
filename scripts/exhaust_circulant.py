@@ -96,7 +96,7 @@ def main() -> None:
         print("  我们的穷举独立地得到同一结论，说明检查器与验证器一致地正确。")
     if 43 in without and args.s == 5 and args.t == 5:
         print("  推论：n=43（已知下界所在规模）上不存在**循环图**形式的合法染色 ——")
-        print("  说明 43 顶点那份著名构造必然不是循环图，第 2 阶段需要更一般的对称族。")
+        print("  说明 Exoo 的 42 顶点著名构造必然不是循环图；43 阶是下一个开放靶子，第 2 阶段需要更一般的对称族。")
 
     out = RUNS / f"{args.tag}.json"
     out.write_text(json.dumps({"config": vars(args), "rows": rows},

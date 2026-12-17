@@ -218,7 +218,7 @@ API key **只存在** `moonshine-home/config/credentials.json`，该目录已被
 | 要求 | 对应 |
 |---|---|
 | 开发一个智能体 | `ramsey-pack/` + `marsa/`，跑在 Moonshine 之上 |
-| 应用它研究未解决问题 | `R(5,5)` 的 `n=44/45` 开放靶子；`R(4,6)` 的 `n=36` |
+| 应用它研究未解决问题 | `R(5,5)` 的 `n=43/44/45` 开放靶子；`R(4,6)` 的 `n=35..40`（首个靶子 `n=35`） |
 | 基于开源智能体二次开发 | 基于老师开源的 Moonshine，补确定性计算层 |
 | **必须体现运行与迭代结果** | [agent-runs/](agent-runs/)：两次真实运行的完整归档（工具调用、研究日志、agent 自建的代码） |
 | 代码上传个人 GitHub | `https://github.com/Bitwild4ever/marsa-ramsey-agent` |

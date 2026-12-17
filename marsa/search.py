@@ -41,6 +41,9 @@ class SAConfig:
     # 退火就退化成随机游走。默认取 min(steps, 150000)。
     schedule_steps: int = 0
     reheat: bool = True              # 每个时间表结束后重新升温（anytime 行为）
+    # 可选：只允许翻转这些边（其余边冻结）。用于「42→43 扩点」这类
+    # 基图固定、只优化新顶点关联边的场景；None 表示全部边可翻转。
+    active_edges: tuple | None = None
 
     def __post_init__(self):
         if self.t0 is None:
@@ -101,7 +104,9 @@ def run_sa(cfg: SAConfig, rng: random.Random | None = None) -> SAResult:
     global_best_cost = None
     global_best_red: list[int] = []
     first_init_cost = 0
-    edges = [(i, j) for i in range(n) for j in range(i + 1, n)]
+    all_edges = [(i, j) for i in range(n) for j in range(i + 1, n)]
+    edges = (sorted({(min(a, b), max(a, b)) for a, b in cfg.active_edges})
+             if cfg.active_edges else all_edges)
     t_start = time.perf_counter()
     timed_out = False
 
@@ -238,6 +243,8 @@ class TabuConfig:
     stall_limit: int = 0
     perturb_edges: int = 2
     perturb_mode: str = "violation"
+    # 可选：只允许翻转这些边（其余边冻结），用于定向扩点 / 局部修补。
+    active_edges: tuple | None = None
 
 
 def run_tabu(cfg: TabuConfig, rng: random.Random | None = None) -> SAResult:
@@ -248,7 +255,10 @@ def run_tabu(cfg: TabuConfig, rng: random.Random | None = None) -> SAResult:
     """
     rng = rng or random.Random(cfg.seed)
     n, s, t = cfg.n, cfg.s, cfg.t
-    edges = [(i, j) for i in range(n) for j in range(i + 1, n)]
+    all_edges = [(i, j) for i in range(n) for j in range(i + 1, n)]
+    edges = (sorted({(min(a, b), max(a, b)) for a, b in cfg.active_edges})
+             if cfg.active_edges else all_edges)
+    active_set = set(edges) if cfg.active_edges else None
     # 关联表：[v] -> 所有含 v 的边。用于 O(n) 构造"活跃区"候选，
     # 否则每次都要扫描全部 O(n^2) 条边，候选表就失去意义了。
     incident: list[list[tuple[int, int]]] = [[] for _ in range(n)]
@@ -303,6 +313,8 @@ def run_tabu(cfg: TabuConfig, rng: random.Random | None = None) -> SAResult:
             elif cfg.candidate_mode == "violation":
                 if viol_pool is None or it % max(1, cfg.candidate_refresh) == 0:
                     viol_pool = cur.violation_edges()
+                    if active_set is not None:
+                        viol_pool = [e for e in viol_pool if e in active_set]
                 if not viol_pool:
                     cand = rng.sample(edges, m_cand)
                 elif len(viol_pool) > m_cand:
@@ -355,6 +367,8 @@ def run_tabu(cfg: TabuConfig, rng: random.Random | None = None) -> SAResult:
             if cfg.stall_limit and since_improve >= cfg.stall_limit:
                 if cfg.perturb_mode == "violation":
                     pool = cur.violation_edges()
+                    if active_set is not None:
+                        pool = [e for e in pool if e in active_set]
                     if not pool:
                         pool = edges
                 else:

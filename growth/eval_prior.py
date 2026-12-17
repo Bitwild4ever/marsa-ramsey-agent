@@ -17,7 +17,10 @@
 
 from __future__ import annotations
 
+import argparse
+import os
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -42,6 +45,15 @@ def _measure(n, s, t, budget, op, seed):
 
 
 def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--write-production", action="store_true",
+                    help="写入真实 growth/prior.jsonl（默认用临时目录隔离，避免破坏现有先验表）")
+    args = ap.parse_args()
+    if not args.write_production and "MARSA_GROWTH_DIR" not in os.environ:
+        tmp = tempfile.mkdtemp(prefix="marsa_eval_prior_")
+        os.environ["MARSA_GROWTH_DIR"] = tmp
+        print(f"[隔离] 本次评估写入临时目录：{tmp}（加 --write-production 才写生产先验表）")
+
     print("=" * 74)
     print("S3 评估：策略先验")
     print("=" * 74)

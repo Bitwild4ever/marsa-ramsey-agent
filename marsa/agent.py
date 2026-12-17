@@ -151,18 +151,22 @@ def run_agent(cfg: AgentConfig) -> AgentResult:
 
         # ---- 搜索 ----
         seed_ep = cfg.seed * 1000 + ep
-        if plan.operator == "tabu":
-            scfg = TabuConfig(n=cfg.n, s=cfg.s, t=cfg.t, steps=plan.steps,
-                              seed=seed_ep, init_red=init_red,
-                              report_every=cfg.report_every,
-                              keep_elites=cfg.keep_elites,
-                              max_seconds=cfg.seconds_override)
-        else:
+        # 注意：tabu / tabu_focus / tabu_sample / tabu_violation 都必须用
+        # TabuConfig（run_operator 会在其上 replace candidate_mode）；
+        # 只有 sa 用 SAConfig。此前只判断 == "tabu"，导致默认规划器选择的
+        # tabu_focus 被送进 SAConfig 而直接抛 TypeError。
+        if plan.operator == "sa":
             scfg = SAConfig(n=cfg.n, s=cfg.s, t=cfg.t, steps=plan.steps,
                             seed=seed_ep, init_red=init_red,
                             report_every=cfg.report_every,
                             keep_elites=cfg.keep_elites,
                             max_seconds=cfg.seconds_override)
+        else:
+            scfg = TabuConfig(n=cfg.n, s=cfg.s, t=cfg.t, steps=plan.steps,
+                              seed=seed_ep, init_red=init_red,
+                              report_every=cfg.report_every,
+                              keep_elites=cfg.keep_elites,
+                              max_seconds=cfg.seconds_override)
 
         t0 = time.perf_counter()
         res = run_operator(plan.operator, scfg)

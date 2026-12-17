@@ -5,7 +5,7 @@
 Moonshine 原生的 `verify_correctness_*` 系列是 **LLM 评审**：它审查的是
 "证明过程"里有没有计算错误、假设误用、逻辑漏洞。这对待数学证明是合理的。
 
-但对**计算性断言**——例如"这个 43 顶点的图不含 $K_5$"——LLM 无法判定。
+但对**计算性断言**——例如"这个 42 顶点的图不含 $K_5$"——LLM 无法判定。
 它只能评论，不能计算。这类断言的正确处理方式是**精确计算**，而且要有
 一条与搜索器**独立实现**的验证路径（否则搜索器报错时会一起错）。
 
@@ -159,10 +159,15 @@ def ramsey_search(
     operator: str = "tabu_focus",
     budget_seconds: float = 20.0,
     seed: int = 0,
+    init_graph6: str = "",
+    extend_from: str = "",
 ) -> Dict[str, object]:
-    """在固定墙钟预算下跑一次搜索，返回最优违反度与（若已解出）构造。
+    """在固定墙钟预算下跑一次搜索，返回最优违反度与**始终返回最优 graph6**。
 
-    结果一律经独立验证器复核；搜索器只有提议权，没有宣布权。
+    - init_graph6：n 顶点的热启动染色（例如历史未解近解）；
+    - extend_from：n-1 顶点的已验证合法染色，只优化新顶点关联边（基图冻结）；
+    - 未解时也返回当前最优 graph6，可继续作为热启动输入；
+    - 若代价为 0，一律经独立验证器复核；搜索器只有提议权，没有宣布权。
     """
     n, s, t = int(n), int(s), int(t)
     op = str(operator or "tabu_focus")
@@ -172,41 +177,42 @@ def ramsey_search(
     budget = max(0.1, min(float(budget_seconds or 20.0), 600.0))
     seed = int(seed)
 
-    if op == "sa":
-        cfg = SAConfig(n=n, s=s, t=t, steps=10 ** 9, max_seconds=budget,
-                       seed=seed, report_every=0, keep_elites=0)
-    else:
-        cfg = TabuConfig(n=n, s=s, t=t, steps=10 ** 9, max_seconds=budget,
-                         seed=seed, report_every=0, keep_elites=0)
-    started = time.perf_counter()
-    res = run_operator(op, cfg)
-    elapsed = time.perf_counter() - started
-
+    from marsa.ops import search as _ops_search
+    r = _ops_search(n=n, s=s, t=t, operator=op, budget=budget, seed=seed,
+                    init_graph6=init_graph6, extend_from=extend_from)
+    if r.get("status") == "error":
+        return _result("ramsey_search", False, "invalid_input",
+                       error=r.get("error", r.get("conclusion", "invalid input")),
+                       conclusion=r.get("conclusion", "invalid input"))
     detail: Dict[str, object] = {
         "n": n, "s": s, "t": t, "operator": op, "seed": seed,
         "budget_seconds": budget,
-        "elapsed_seconds": round(elapsed, 3),
-        "steps": int(res.steps_done),
-        "violations": int(res.best_cost),
-        "init_violations": int(res.init_cost),
+        "elapsed_seconds": r.get("seconds"),
+        "steps": r.get("steps"),
+        "violations": r.get("violations"),
+        "init_violations": r.get("init_violations"),
+        "graph6": r.get("graph6"),
+        "init_from": r.get("init_from"),
+        "active_edges": r.get("active_edges"),
     }
-    if res.best_cost == 0:
-        ok, witness = verify(n, res.best_red, s, t)
-        detail["graph6"] = _safe_graph6(n, res.best_red)
-        detail["independent_verification"] = bool(ok)
-        if ok:
-            detail["conclusion"] = (
-                f"SOLVED and independently VERIFIED: R({s},{t}) > {n}."
-            )
-            return _result("ramsey_search", True, "solved", **detail)
+    if r.get("status") == "solved":
+        detail["independent_verification"] = bool(r.get("verified"))
+        detail["conclusion"] = (
+            f"SOLVED and independently VERIFIED: R({s},{t}) > {n}."
+        )
+        return _result("ramsey_search", True, "solved", **detail)
+    if r.get("status") == "verification_failed":
+        detail["independent_verification"] = False
+        detail["witness_clique"] = r.get("witness")
         detail["conclusion"] = (
             "The search reported zero violations but the independent verifier "
             "REFUTED it. Treat the search output as unreliable."
         )
         return _result("ramsey_search", False, "verification_failed", **detail)
     detail["conclusion"] = (
-        f"Not solved within the budget. Best violations = {res.best_cost}. "
-        f"This is a bound on effort, not a proof that no construction exists."
+        f"Not solved within the budget. Best violations = {r.get('violations')}. "
+        f"The best graph6 is returned for warm-starting or local modification; "
+        f"this is a bound on effort, not a proof that no construction exists."
     )
     return _result("ramsey_search", False, "unsolved", **detail)
 
@@ -221,18 +227,69 @@ def ramsey_enumerate_family(
     s: int = 5,
     t: int = 5,
     family: str = "circulant",
+    group: str = "",
+    limit: int = 40_000_000,
 ) -> Dict[str, object]:
     """对某个对称构造族做**穷举**，给出"存在/不存在"的判定性结论。
 
-    循环图族的自由参数只有 floor(n/2) 个比特（n=43 时 21 个，约 210 万种），
-    把合法性判定化为位运算后可以**全部查完**。因此结论是判定性的，
-    不是"没搜到"。
+    family="circulant"：循环图族 Z_n；
+    family="cayley"：任意有限群上的 Cayley 图，group 指定群：
+        'cyclic' / 'Z_n'、'Z11xZ2xZ2'、'D22'、'Z11:Z4'、'abelian:11,2,2'。
+    两者都可用自由参数位掩码把合法性判定化为位运算后**全部查完**。
     """
     n, s, t = int(n), int(s), int(t)
     fam = str(family or "circulant").strip().lower()
+    if fam == "cayley":
+        from marsa.ops import enumerate_family as _enum
+        r = _enum(n, s, t, family="cayley", group=group)
+        if r.get("status") == "error":
+            return _result("ramsey_enumerate_family", False, "invalid_input",
+                           error=r.get("error", r.get("conclusion", "invalid input")),
+                           conclusion=r.get("conclusion", ""))
+        if r.get("space", 0) > int(limit):
+            return _result("ramsey_enumerate_family", False, "too_large",
+                           n=n, s=s, t=t, family="cayley",
+                           group=r.get("group"), space_size=r.get("space"),
+                           error="search space too large for exhaustive enumeration")
+        detail: Dict[str, object] = {
+            "n": n, "s": s, "t": t, "family": "cayley",
+            "group": r.get("group"),
+            "free_parameters": r.get("free_parameters"),
+            "space_size": r.get("space"),
+            "solutions_found": r.get("solutions"),
+            "elapsed_seconds": r.get("seconds"),
+            "exhaustive": True,
+        }
+        if r.get("status") == "verification_failed":
+            detail["independent_verification"] = False
+            detail["conclusion"] = (
+                "Enumeration reported a solution but the independent verifier "
+                "REFUTED it. Treat the enumeration output as unreliable."
+            )
+            return _result("ramsey_enumerate_family", False,
+                           "verification_failed", **detail)
+        if r.get("status") == "exists":
+            detail["example"] = {
+                "connection_set": r.get("connection_set"),
+                "graph6": r.get("graph6"),
+            }
+            detail["independent_verification"] = bool(r.get("verified"))
+            detail["conclusion"] = (
+                f"EXHAUSTIVE: the Cayley family on group {r.get('group')} (n={n}) "
+                f"contains {r.get('solutions')} valid ({s},{t})-colouring(s); "
+                f"the whole space of {r.get('space'):,} members was enumerated."
+            )
+            return _result("ramsey_enumerate_family", True, "exists", **detail)
+        detail["conclusion"] = (
+            f"EXHAUSTIVE NEGATIVE RESULT: the Cayley family on group "
+            f"{r.get('group')} (n={n}) contains NO valid ({s},{t})-colouring. "
+            f"All {r.get('space'):,} members were checked, so this is a decision, "
+            f"not a failed search."
+        )
+        return _result("ramsey_enumerate_family", False, "none_exist", **detail)
     if fam != "circulant":
         return _result("ramsey_enumerate_family", False, "invalid_input",
-                       error="only family='circulant' is supported")
+                       error="only family='circulant' or 'cayley' is supported")
     k = circulant_size(n)
     total = 1 << k
     if total > 40_000_000:
@@ -267,6 +324,13 @@ def ramsey_enumerate_family(
             "connection_set_bits": bits,
         }
         detail["independent_verification"] = bool(ok)
+        if not ok:
+            detail["conclusion"] = (
+                "Enumeration reported a solution but the independent verifier "
+                "REFUTED it. Treat the enumeration output as unreliable."
+            )
+            return _result("ramsey_enumerate_family", False,
+                           "verification_failed", **detail)
         detail["conclusion"] = (
             f"EXHAUSTIVE: the {fam} family on n={n} contains "
             f"{len(found)} valid ({s},{t})-colouring(s); the whole family was "

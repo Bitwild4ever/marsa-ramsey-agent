@@ -74,7 +74,7 @@ def verify(n: int, red: list[int], s: int, t: int) -> tuple[bool, tuple | None]:
 def parse_graph6(line: str) -> tuple[int, list[int]]:
     """解析 graph6 格式，返回 (n, 红邻接位掩码表)。
 
-    便于直接读入公开已知构造（例如 43 顶点的 (5,5)-图）。
+    便于直接读入公开已知构造（例如 42 顶点的 (5,5)-图）。
     """
     data = [ord(c) - 63 for c in line.strip() if c.strip()]
     if not data:

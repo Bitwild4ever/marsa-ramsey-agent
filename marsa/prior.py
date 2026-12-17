@@ -81,6 +81,10 @@ def record_comparison(result: Dict[str, Any]) -> bool:
             "winner": result.get("winner"),
             "margin": result.get("margin"),
             "noise_floor": result.get("noise_floor"),
+            "welch_t": result.get("welch_t"),
+            "welch_df": result.get("welch_df"),
+            "p_value": result.get("p_value"),
+            "alpha": result.get("alpha"),
             # 关键：存逐 seed 的原始计数，聚合时才能重算统计量
             "per_operator": {
                 str(op): {
@@ -91,6 +95,12 @@ def record_comparison(result: Dict[str, Any]) -> bool:
                 for op, v in per.items()
             },
         }
+        # 幂等去重：完全相同的测量（同 cell、同 seed 区间、同算子、同逐 seed
+        # 计数）只入库一次。此前重复运行测试把同一测量反复追加，造成伪重复
+        # 样本、抬高显著性甚至写入相互矛盾的 verdict。
+        sig = _episode_signature(episode)
+        if any(_episode_signature(old) == sig for old in load_episodes()):
+            return True
         with prior_path().open("a", encoding="utf-8") as f:
             f.write(json.dumps(episode, ensure_ascii=False) + "\n")
         return True
@@ -101,6 +111,21 @@ def record_comparison(result: Dict[str, Any]) -> bool:
 # ===========================================================================
 #  读取与聚合
 # ===========================================================================
+
+def _episode_signature(ep: Dict[str, Any]) -> str:
+    """按实验设计（单元、seed 区间、seed 数、算子集合）标识一次独立比较。
+
+    不能用逐 seed 违反度的值做指纹：墙钟预算下同 seed 区间重跑会因计时抖动
+    得到略有不同的数值，但它们在统计上仍不是独立样本 —— 只应算同一次测量。
+    """
+    per = ep.get("per_operator") or {}
+    return json.dumps({
+        "cell": ep.get("cell"),
+        "seed_base": ep.get("seed_base"),
+        "seeds": ep.get("seeds"),
+        "operators": sorted(str(op) for op in per),
+    }, sort_keys=True, ensure_ascii=False)
+
 
 def load_episodes() -> List[Dict[str, Any]]:
     p = prior_path()

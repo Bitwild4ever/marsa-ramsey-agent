@@ -33,8 +33,8 @@ from marsa.ops import (                                       # noqa: E402
 )
 
 FRONTIER = {
-    "R(5,5)": dict(lower=43, upper=46, open_targets=[44, 45]),
-    "R(4,6)": dict(lower=35, upper=41, open_targets=[36]),
+    "R(5,5)": dict(lower=43, upper=46, open_targets=[43, 44, 45]),
+    "R(4,6)": dict(lower=35, upper=41, open_targets=[35, 36, 37, 38, 39, 40]),
 }
 
 
@@ -74,17 +74,24 @@ def main() -> int:
     p.add_argument("--json", action="store_true")
     p.add_argument("--quiet", action="store_true")
 
-    for name, helptext in (("enumerate", "穷举循环图族（判定性）"),
+    for name, helptext in (("enumerate", "穷举对称族：circulant 或 cayley（判定性）"),
                            ("search", "固定预算搜索（尽力而为）")):
         p = sub.add_parser(name, help=helptext)
         p.add_argument("--n", type=int, required=True)
         p.add_argument("--s", type=int, default=5)
         p.add_argument("--t", type=int, default=5)
+        if name == "enumerate":
+            p.add_argument("--family", default="circulant",
+                           choices=["circulant", "cayley"])
+            p.add_argument("--group", default="",
+                           help="family=cayley 时的群名，如 cyclic / Z11xZ2xZ2 / D22 / Z11:Z4")
         if name == "search":
             p.add_argument("--operator", default="tabu_focus",
                            choices=list(OPERATORS))
             p.add_argument("--budget", type=float, default=5.0)
             p.add_argument("--seed", type=int, default=0)
+            p.add_argument("--init-graph6", default="")
+            p.add_argument("--extend-from", default="")
         p.add_argument("--json", action="store_true")
         p.add_argument("--quiet", action="store_true")
 
@@ -115,17 +122,20 @@ def main() -> int:
                 print(f"{name}:  {d['lower']} <= {name} <= {d['upper']}"
                       f"   开放靶子: "
                       f"{', '.join('n='+str(x) for x in d['open_targets'])}")
-            print("\n注：R(5,5) >= 43 意味着 43 顶点的合法染色**存在**，"
+            print("\n注：R(5,5) >= 43 意味着存在 42 顶点的合法染色（存在 n 顶点染色 ⇔ R(5,5) > n），"
                   "删点保持合法性，")
-            print("    故 n <= 43 全部存在 —— 真正开放的只有 n = 44 和 45。")
+            print("    故 n <= 42 全部存在 —— 开放靶子是 n = 43, 44, 45（n=43 最优先）。")
             print("    n = 46 上必然无解（与已证明上界一致），可作工具链自检。")
         return 0
 
     if args.cmd == "enumerate":
-        return show(enumerate_family(args.n, args.s, args.t), args)
+        return show(enumerate_family(args.n, args.s, args.t,
+                                     family=args.family, group=args.group), args)
     if args.cmd == "search":
         return show(search(args.n, args.s, args.t, args.operator,
-                           args.budget, args.seed), args)
+                           args.budget, args.seed,
+                           init_graph6=args.init_graph6,
+                           extend_from=args.extend_from), args)
     if args.cmd == "verify":
         return show(verify_construction(args.n, args.s, args.t, args.graph6), args)
     if args.cmd == "violations":

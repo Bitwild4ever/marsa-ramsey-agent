@@ -2,7 +2,7 @@
 {
   "name": "ramsey_enumerate_family",
   "handler": "ramsey_enumerate_family",
-  "description": "Exhaustively enumerate a structured family of colourings (currently the circulant family on Z_n) and decide whether any member is a valid (s,t)-construction. Produces a decision, not a best effort.",
+  "description": "Exhaustively enumerate a structured family of colourings (circulant on Z_n, or Cayley graphs on any finite group including non-abelian ones via group) and decide whether any member is a valid (s,t)-construction. Produces a decision, not a best effort.",
   "parameters": {
     "type": "object",
     "additionalProperties": false,
@@ -10,7 +10,8 @@
       "n": {"type": "integer", "description": "Number of vertices."},
       "s": {"type": "integer", "description": "Red clique size to avoid (default 5)."},
       "t": {"type": "integer", "description": "Blue clique size to avoid (default 5)."},
-      "family": {"type": "string", "enum": ["circulant"], "description": "Which structured family to enumerate. Currently only 'circulant'."}
+      "family": {"type": "string", "enum": ["circulant", "cayley"], "description": "Structured family to enumerate: 'circulant' (Z_n) or 'cayley' (needs group)."},
+      "group": {"type": "string", "description": "For family='cayley': group name, e.g. 'cyclic', 'Z11xZ2xZ2', 'D22', 'Z11:Z4', 'abelian:11,2,2'."}
     },
     "required": ["n", "s", "t"]
   }
@@ -47,6 +48,15 @@ Consequently the answer carries a different epistemic status from `ramsey_search
 ## Interpretation
 - `exists` ⇒ `R(s,t) > n`, rigorously.
 - `none_exist` ⇒ this family cannot prove `R(s,t) > n`. Record it as a failed path so the effort is not repeated, and move to a more general family.
+
+## Cayley family (arbitrary finite groups, including non-abelian)
+Set `family="cayley"` and `group` to one of:
+- `cyclic` or `Z_n` — cyclic group Z_n;
+- `Z_a x Z_b ...` or `abelian:a,b,...` — abelian direct product;
+- `D_m` — dihedral group of order 2m (requires 2m = n);
+- `Z11:Z4` (aliases `semidirect`, `dic11`) — the non-abelian group Z_11 ⋊ Z_4 of order 44.
+
+Example: `family="cayley", n=44, group="Z11:Z4"` checks all 2^22 = 4,194,304 inverse-closed connection sets and returns `none_exist` (about 3s).
 
 ## Notes
 - Refuses spaces above ~40 million members rather than running unboundedly.

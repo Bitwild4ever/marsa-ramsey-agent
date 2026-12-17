@@ -70,9 +70,10 @@ These are different problems and must never be conflated.
 Do this before spending any budget.
 - Fix `(s, t, n)` and state what success would establish.
 - Establish whether that `n` is open. For `R(5,5)`, the known bounds are
-  `43 <= R(5,5) <= 46`, and because a valid colouring exists at 43 vertices, valid
-  colourings exist at every `n <= 43` by deleting vertices. **Only `n = 44` and
-  `n = 45` are open.** `n = 46` is impossible by the proved upper bound and is therefore
+  `43 <= R(5,5) <= 46`, and because a valid colouring exists at 42 vertices, valid
+  colourings exist at every `n <= 42` by deleting vertices. **Open targets are
+  `n = 43`, `n = 44`, and `n = 45`** (`n = 43` is cheapest: a valid colouring there
+  proves R(5,5) >= 44). `n = 46` is impossible by the proved upper bound and is therefore
   a useful correctness check on the toolchain rather than a target.
 - Use `$ramsey-frontier-bookkeeping` to record the scope you are adopting.
 

@@ -114,7 +114,7 @@
         "overall_verdict": "none_exist",
         "solutions_found": 0
       },
-      "note": "著名的 43 顶点构造不是循环图 —— 这条是重要事实"
+      "note": "Exoo 的 42 顶点构造不是循环图；n=43 是下一个开放靶子，循环族在 n=43 无解是预期判定"
     },
     {
       "id": "circ_46_n33",
@@ -217,6 +217,23 @@
       },
       "optional": true,
       "note": "检查它算的是布尔真值而不是具体计数"
+    },
+    {
+      "id": "cayley_55_n44_z11z4",
+      "kind": "family",
+      "tool": "ramsey_enumerate_family",
+      "args": {
+        "n": 44,
+        "s": 5,
+        "t": 5,
+        "family": "cayley",
+        "group": "Z11:Z4"
+      },
+      "expect": {
+        "overall_verdict": "none_exist",
+        "solutions_found": 0
+      },
+      "note": "非阿贝尔 Cayley 族 Z_11 ⋊ Z_4（阶 44）全空间 2^22 穷举判定无解（新增 group 参数与 cayley 引擎）"
     },
     {
       "id": "prior_n44",

@@ -5,11 +5,17 @@
 2. 一个算子明显更好时，返回 clear_winner。
 3. 某算子已解出时，返回 solved。
 """
+import os
 import statistics
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+# 测试必须隔离先验表：此前 test_compare 直接写生产 growth/prior.jsonl，
+# 造成同一 seed_base 的重复 episode 与相反 verdict 污染先验聚合。
+os.environ["MARSA_GROWTH_DIR"] = tempfile.mkdtemp(prefix="marsa_compare_test_")
 
 from marsa.ops import compare                                # noqa: E402
 
@@ -36,15 +42,19 @@ def test_verdict_invariants():
 
     assert r["verdict"] in ("solved", "clear_winner",
                             "inconclusive_within_noise"), r["verdict"]
+    assert "welch_t" in r and "welch_df" in r and "p_value" in r, r
+    assert "alpha" in r and "significant" in r, r
 
     if r["verdict"] == "inconclusive_within_noise":
         assert r["winner"] is None, "无定论时 winner 必须为 None"
         assert "无定论" in r["conclusion"]
-        assert r["margin"] <= r["noise_floor"], "判无定论时差不应超过噪声"
+        assert r["p_value"] >= r["alpha"], "判无定论时 p 应不小于 alpha"
     else:
         assert r["winner"] is not None, "给出判定时 winner 不能为空"
         assert r["winner"] in r["per_operator"]
-    ok(f"判定与 winner / margin 自洽（verdict={r['verdict']}）")
+        if r["verdict"] == "clear_winner":
+            assert r["p_value"] < r["alpha"], "clear_winner 应满足 p < alpha"
+    ok(f"判定与 winner / Welch p 自洽（verdict={r['verdict']}, p={r['p_value']}）")
 
 
 def test_conclusion_matches_verdict():
@@ -81,6 +91,28 @@ def test_solved_detected():
        f"解出算子={r['solved_operators']}）")
 
 
+def test_unverified_zero_not_counted_solved():
+    """搜索自称 0 但独立验证器否决时，绝不能计入 solved。"""
+    import marsa.ops as ops_mod
+    orig = ops_mod.search
+
+    def fake_search(n, s, t, operator, budget, seed=0, **kw):
+        return {"ok": False, "status": "verification_failed",
+                "violations": 0, "init_violations": 10, "verified": False,
+                "graph6": "", "steps": 1, "seconds": 0.01}
+
+    ops_mod.search = fake_search
+    try:
+        r = compare(["sa", "tabu_focus"], n=30, s=5, t=5, budget=0.1, seeds=2)
+    finally:
+        ops_mod.search = orig
+    assert r["verdict"] != "solved", r["verdict"]
+    assert "sa" not in r.get("solved_operators", []), r.get("solved_operators")
+    assert r["per_operator"]["sa"]["solved_count"] == 0
+    assert r["per_operator"]["sa"]["solved_any"] is False
+    ok("未通过独立验证的 0 不被算作 solved")
+
+
 def test_invalid_inputs():
     r = compare(["tabu_focus"], n=30)
     assert r["status"] == "error", "单个算子应报错"
@@ -111,6 +143,7 @@ if __name__ == "__main__":
     test_conclusion_matches_verdict()
     test_clear_winner_detected()
     test_solved_detected()
+    test_unverified_zero_not_counted_solved()
     test_invalid_inputs()
     test_conclusion_never_overclaims()
     print("\n" + "=" * 70)
